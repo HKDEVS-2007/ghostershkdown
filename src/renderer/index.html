@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HK Downloader</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div id="app-root">
+
+  <!-- ── Custom Window Titlebar ─────────────────────────────────────────── -->
+  <header id="titlebar">
+    <div class="tb-brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 20h14" />
+        </svg>
+      </div>
+      <span class="brand-title">HK Downloader</span>
+      <span class="brand-version" id="app-version">v2.0.0</span>
+    </div>
+
+    <div class="tb-right">
+      <div class="tb-pill tb-speed" id="tb-speed" title="Aggregate active download speed">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 5v14" /><path d="m19 12-7 7-7-7" />
+        </svg>
+        <span id="tb-speed-val">0.0 B/s</span>
+      </div>
+
+      <button class="tb-pill clickable" id="btn-engine-pill" title="Click to check for yt-dlp updates">
+        <span class="status-dot ok" id="tb-engine-dot"></span>
+        <span id="tb-engine-text">Engine ready</span>
+      </button>
+
+      <div class="win-controls">
+        <button class="win-btn" id="win-min" title="Minimize" aria-label="Minimize">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+        <button class="win-btn" id="win-max" title="Maximize" aria-label="Maximize">
+          <svg id="win-max-icon" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>
+        </button>
+        <button class="win-btn close" id="win-close" title="Close" aria-label="Close">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ── Main Application Shell ─────────────────────────────────────────── -->
+  <div id="shell">
+
+    <!-- Left Navigation Rail -->
+    <aside id="sidebar">
+      <nav class="nav-group" aria-label="Primary Navigation">
+        <div class="nav-section-label">Workspace</div>
+        <button class="nav-item active" data-nav="dl">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          <span>Downloader</span>
+          <span class="nav-badge" id="nav-active-badge">0</span>
+        </button>
+        <button class="nav-item" data-nav="hist">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+          </svg>
+          <span>Library</span>
+          <span class="nav-badge" id="nav-hist-badge">0</span>
+        </button>
+        <button class="nav-item" data-nav="set">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>
+          </svg>
+          <span>Settings</span>
+        </button>
+      </nav>
+
+      <nav class="nav-group" aria-label="Queue Filters">
+        <div class="nav-section-label">Transfer Queue</div>
+        <button class="nav-item active" data-filter="all">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
+          </svg>
+          <span>All Transfers</span>
+          <span class="nav-badge" id="flt-all">0</span>
+        </button>
+        <button class="nav-item" data-filter="active">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+          </svg>
+          <span>Active</span>
+          <span class="nav-badge" id="flt-active">0</span>
+        </button>
+        <button class="nav-item" data-filter="video">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="4" width="20" height="16" rx="2"/><polygon points="10 9 15 12 10 15 10 9"/>
+          </svg>
+          <span>Video</span>
+          <span class="nav-badge" id="flt-video">0</span>
+        </button>
+        <button class="nav-item" data-filter="audio">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
+          </svg>
+          <span>Audio</span>
+          <span class="nav-badge" id="flt-audio">0</span>
+        </button>
+        <button class="nav-item" data-filter="complete">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
+          </svg>
+          <span>Completed</span>
+          <span class="nav-badge" id="flt-complete">0</span>
+        </button>
+      </nav>
+
+      <!-- Bottom Telemetry Dock -->
+      <div class="sidebar-dock">
+        <div class="spark-header">
+          <span class="spark-label">Throughput</span>
+          <span class="spark-val" id="dock-speed">0.0 B/s</span>
+        </div>
+        <div class="spark-wrap">
+          <svg class="spark-svg" id="spark-svg" viewBox="0 0 180 34" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="sparkFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#3B82F6" stop-opacity="0.32" />
+                <stop offset="100%" stop-color="#3B82F6" stop-opacity="0.0" />
+              </linearGradient>
+            </defs>
+            <path id="spark-area" fill="url(#sparkFill)" d="" />
+            <polyline id="spark-line" fill="none" stroke="#3B82F6" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" points="0,33 180,33" />
+          </svg>
+        </div>
+
+        <div class="dock-engines">
+          <div class="dock-row">
+            <span class="dock-row-left"><span class="status-dot" id="dock-ytdlp-dot"></span>yt-dlp</span>
+            <span class="dock-row-val" id="dock-ytdlp-val">Checking...</span>
+          </div>
+          <div class="dock-row">
+            <span class="dock-row-left"><span class="status-dot" id="dock-ff-dot"></span>FFmpeg</span>
+            <span class="dock-row-val" id="dock-ff-val">Checking...</span>
+          </div>
+          <div class="dock-row">
+            <span class="dock-row-left"><span class="status-dot" id="dock-js-dot"></span>JS EJS</span>
+            <span class="dock-row-val" id="dock-js-val">Checking...</span>
+          </div>
+        </div>
+
+        <button class="dock-folder-btn" id="btn-open-dl-folder">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+          </svg>
+          <span>Open Downloads</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Stage -->
+    <main id="workspace">
+
+      <!-- ── PAGE 1: DOWNLOADER ─────────────────────────────────────────── -->
+      <section id="page-dl" class="page active">
+        <div class="page-scroll">
+
+          <!-- Interrupted Crash-Resume Banner -->
+          <div class="resume-banner" id="resume-banner">
+            <div class="resume-banner-top">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+              </svg>
+              <span class="resume-banner-title">Interrupted downloads detected from your last session</span>
+              <button class="btn btn-emerald btn-sm" id="btn-resume-all-crashed">Resume All</button>
+              <button class="btn btn-ghost btn-sm" id="btn-dismiss-resume">Dismiss</button>
+            </div>
+            <div class="resume-items" id="resume-list"></div>
+          </div>
+
+          <!-- Smart URL Capture Box -->
+          <div class="capture-box">
+            <div class="capture-top">
+              <span class="capture-heading">New Transfer</span>
+              <span class="capture-sites">YouTube · TikTok · Instagram · X · Twitch · Vimeo · SoundCloud · 1000+ sites</span>
+            </div>
+            <div class="url-bar-row">
+              <div class="url-input-shell">
+                <span class="url-lead-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                  </svg>
+                </span>
+                <span class="platform-chip" id="platform-chip"></span>
+                <input id="url-input" type="text" placeholder="Paste any video or audio URL and press Enter..." autocomplete="off" spellcheck="false" />
+                <button class="input-inline-btn" id="btn-paste" title="Paste URL from clipboard">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                  </svg>
+                  Paste
+                </button>
+                <button class="input-inline-btn" id="btn-clear-url" title="Clear input" style="display:none">Clear</button>
+              </div>
+
+              <button class="btn btn-primary" id="btn-fetch">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                </svg>
+                Inspect
+              </button>
+
+              <button class="btn btn-secondary" id="btn-quick-dl" title="Fetch and immediately download Best Quality MP4">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+                </svg>
+                Quick Grab
+              </button>
+            </div>
+          </div>
+
+          <!-- Fetch Loading Indicator -->
+          <div class="fetch-loading" id="fetch-loading">
+            <div class="spinner"></div>
+            <span id="fetch-loading-text">Extracting stream metadata...</span>
+          </div>
+
+          <!-- Inline Fetch Error Diagnostics -->
+          <div class="callout" id="fetch-error">
+            <div class="callout-head">
+              <span class="callout-icon">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+                </svg>
+              </span>
+              <div class="callout-body">
+                <div class="callout-title">Could not fetch media</div>
+                <div class="callout-msg" id="fetch-error-msg"></div>
+              </div>
+              <button class="icon-btn" id="btn-close-fetch-err" title="Dismiss">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
+            <div class="callout-actions" id="fetch-error-actions"></div>
+            <pre class="callout-raw" id="fetch-error-raw"></pre>
+          </div>
+
+          <!-- Media Inspector Card -->
+          <div class="inspector" id="inspector">
+            <div class="inspector-body">
+              <div class="inspector-thumb" id="ins-thumb">
+                <div class="thumb-placeholder">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="4" width="20" height="16" rx="2"/><polygon points="10 9 15 12 10 15 10 9"/></svg>
+                </div>
+              </div>
+
+              <div class="inspector-meta">
+                <div class="inspector-header">
+                  <div>
+                    <div class="inspector-title" id="ins-title">—</div>
+                    <div class="inspector-sub" id="ins-sub"></div>
+                  </div>
+                  <button class="icon-btn" id="btn-close-inspector" title="Close preview">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                  </button>
+                </div>
+
+                <div class="mode-row">
+                  <div class="seg-control" id="ins-mode-switch">
+                    <button class="seg-btn active" data-mode="video">Video (MP4)</button>
+                    <button class="seg-btn" data-mode="audio">Audio Only</button>
+                  </div>
+                </div>
+
+                <div class="format-grid" id="ins-formats"></div>
+              </div>
+            </div>
+
+            <div class="inspector-footer">
+              <div class="save-dest" id="btn-ins-dir" title="Click to change save folder">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+                </svg>
+                <span id="ins-dir-label">—</span>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center">
+                <button class="btn btn-emerald" id="btn-start-dl" disabled>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+                  </svg>
+                  Start Download
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Transfer Queue Header & List -->
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <div class="section-bar">
+              <div class="section-bar-left">
+                <span class="section-title" id="queue-title">All Transfers</span>
+                <span class="section-count" id="queue-count">0 items</span>
+              </div>
+              <div class="section-actions">
+                <button class="btn btn-secondary btn-sm" id="btn-pause-all">Pause All</button>
+                <button class="btn btn-secondary btn-sm" id="btn-resume-all">Resume All</button>
+                <button class="btn btn-ghost btn-sm" id="btn-clear-finished">Clear Finished</button>
+              </div>
+            </div>
+
+            <div class="queue-list" id="queue-list"></div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ── PAGE 2: LIBRARY / HISTORY ──────────────────────────────────── -->
+      <section id="page-hist" class="page">
+        <div class="page-scroll">
+          <div class="toolbar-row">
+            <div class="search-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+              <input id="hist-search" type="text" placeholder="Search downloaded titles or platforms..." />
+            </div>
+
+            <div class="seg-control" id="hist-type-filter">
+              <button class="seg-btn active" data-htype="all">All</button>
+              <button class="seg-btn" data-htype="video">Video</button>
+              <button class="seg-btn" data-htype="audio">Audio</button>
+            </div>
+
+            <div class="seg-control" id="hist-view-toggle">
+              <button class="seg-btn active" data-hview="grid" title="Grid view">Grid</button>
+              <button class="seg-btn" data-hview="list" title="List view">List</button>
+            </div>
+
+            <button class="btn btn-danger btn-sm" id="btn-clear-hist">Clear Library</button>
+          </div>
+
+          <div class="history-grid" id="hist-grid"></div>
+        </div>
+      </section>
+
+      <!-- ── PAGE 3: SETTINGS ───────────────────────────────────────────── -->
+      <section id="page-set" class="page">
+        <div class="page-scroll">
+          <div class="settings-grid">
+
+            <!-- Downloads & Performance -->
+            <div class="settings-card">
+              <div class="settings-card-head">
+                <span class="settings-card-title">Downloads &amp; Queue</span>
+              </div>
+              <div class="settings-row">
+                <div class="settings-info">
+                  <strong>Default Save Folder</strong>
+                  <span class="settings-path" id="set-dl-dir">—</span>
+                </div>
+                <div style="display:flex;gap:6px">
+                  <button class="btn btn-secondary btn-sm" id="btn-set-open-dir">Open</button>
+                  <button class="btn btn-primary btn-sm" id="btn-set-choose-dir">Change</button>
+                </div>
+              </div>
+
+              <div class="settings-row">
+                <div class="settings-info">
+                  <strong>Max Concurrent Downloads</strong>
+                  <p>Additional transfers automatically queue and start as active downloads finish.</p>
+                </div>
+                <select class="select-input" id="set-max-concurrent">
+                  <option value="1">1 transfer</option>
+                  <option value="2">2 transfers</option>
+                  <option value="3">3 transfers (Default)</option>
+                  <option value="4">4 transfers</option>
+                  <option value="5">5 transfers</option>
+                </select>
+              </div>
+
+              <div class="settings-row">
+                <div class="settings-info">
+                  <strong>Concurrent Fragments per Download</strong>
+                  <p>Multi-threaded HLS/DASH fragment acceleration (similar to IDM segmented downloads).</p>
+                </div>
+                <select class="select-input" id="set-fragments">
+                  <option value="4">4 threads (Conservative)</option>
+                  <option value="8">8 threads (Balanced)</option>
+                  <option value="12">12 threads (Fast)</option>
+                  <option value="16">16 threads (Maximum)</option>
+                </select>
+              </div>
+
+              <div class="settings-row">
+                <div class="settings-info">
+                  <strong>Auto-Inspect on Paste</strong>
+                  <p>Automatically fetch stream qualities when clicking Paste.</p>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="set-auto-paste" />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Site Access & Browser Cookies -->
+            <div class="settings-card">
+              <div class="settings-card-head">
+                <span class="settings-card-title">Authentication &amp; Browser Cookies</span>
+              </div>
+              <div class="settings-row">
+                <div class="settings-info">
+                  <strong>Browser Cookie Source</strong>
+                  <p>Keep <b>Off</b> for most public videos. Enable only for age-restricted, private, TikTok/Instagram login, or YouTube anti-bot prompts. (Firefox is most reliable on Windows while open.)</p>
+                </div>
+                <select class="select-input" id="set-cookies-browser">
+                  <option value="none">Off (Recommended)</option>
+                  <option value="firefox">Firefox</option>
+                  <option value="chrome">Google Chrome</option>
+                  <option value="edge">Microsoft Edge</option>
+                  <option value="brave">Brave</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Core Media Engines -->
+            <div class="settings-card">
+              <div class="settings-card-head">
+                <span class="settings-card-title">Core Media Engines</span>
+              </div>
+
+              <div class="settings-row">
+                <div class="settings-info">
+                  <strong>yt-dlp Extractor Engine</strong>
+                  <p id="set-ytdlp-status">Checking...</p>
+                  <span class="settings-path" id="set-ytdlp-path">—</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px">
+                  <span class="badge-ok" id="set-ytdlp-badge">—</span>
+                  <button class="btn btn-secondary btn-sm" id="btn-check-ytdlp">Update</button>
+                </div>
+              </div>
+
+              <div class="settings-row">
+                <div class="settings-info">
+                  <strong>FFmpeg Muxer &amp; Audio Transcoder</strong>
+                  <p id="set-ff-status">Required for merging 1080p/4K streams and MP3 conversion.</p>
+                  <span class="settings-path" id="set-ff-path">—</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px">
+                  <span class="badge-ok" id="set-ff-badge">—</span>
+                  <button class="btn btn-primary btn-sm" id="btn-set-ff-setup" style="display:none">Auto Setup</button>
+                </div>
+              </div>
+
+              <div class="settings-row">
+                <div class="settings-info">
+                  <strong>JavaScript Runtime (YouTube EJS)</strong>
+                  <p id="set-js-status">Used by yt-dlp to solve modern YouTube signature challenges.</p>
+                  <span class="settings-path" id="set-js-path">—</span>
+                </div>
+                <span class="badge-ok" id="set-js-badge">—</span>
+              </div>
+            </div>
+
+            <!-- About -->
+            <div class="settings-card">
+              <div class="settings-card-head">
+                <span class="settings-card-title">About HK Downloader</span>
+              </div>
+              <div class="settings-row">
+                <div class="settings-info">
+                  <strong id="about-title">HK Downloader v2.0.0</strong>
+                  <p>Precision desktop media download manager powered by Electron, yt-dlp, and FFmpeg.</p>
+                </div>
+                <button class="btn btn-secondary btn-sm" id="btn-open-userdata">Open Data Folder</button>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<!-- ── FFmpeg Setup Modal ─────────────────────────────────────────────────── -->
+<div class="modal-backdrop" id="ffmpeg-modal">
+  <div class="modal-card">
+    <div>
+      <div class="modal-title">Install FFmpeg Engine</div>
+      <div class="modal-desc" style="margin-top:6px">
+        FFmpeg merges high-resolution video and audio tracks (1080p, 1440p, 4K) into clean MP4 files and enables MP3 conversion.
+      </div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <div class="ff-option selected" data-ffopt="auto">
+        <strong>Automatic Setup <span class="ff-rec-tag">Recommended</span></strong>
+        <span>Downloads the official Windows 64-bit FFmpeg build and configures it automatically.</span>
+      </div>
+      <div class="ff-option" data-ffopt="manual">
+        <strong>Manual Installation</strong>
+        <span>Skip automatic download and place ffmpeg.exe manually using the path shown in Settings.</span>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button class="btn btn-ghost" id="btn-ff-modal-skip">Skip for Now</button>
+      <button class="btn btn-primary" id="btn-ff-modal-start">Continue</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── FFmpeg Bottom Progress Dock ────────────────────────────────────────── -->
+<div id="ffmpeg-bar">
+  <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+    <div style="display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600">
+      <span id="ff-bar-status">Installing FFmpeg...</span>
+      <span class="mono" style="font-size:11px;color:var(--accent-text)" id="ff-bar-pct">0%</span>
+    </div>
+    <div class="mono" style="font-size:10.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" id="ff-bar-details">
+      Connecting...
+    </div>
+  </div>
+  <div style="width:260px;flex-shrink:0">
+    <div class="progress-track">
+      <div class="progress-fill downloading" id="ff-bar-fill" style="width:0%"></div>
+    </div>
+  </div>
+  <button class="icon-btn danger" id="btn-ff-cancel" title="Cancel FFmpeg setup">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+  </button>
+</div>
+
+<!-- ── Toast Stack ────────────────────────────────────────────────────────── -->
+<div id="toast-container"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
