@@ -687,6 +687,7 @@ input::selection {
   display: inline-flex;
 }
 
+#stream-url,
 #url-input {
   flex: 1;
   min-width: 0;
@@ -699,6 +700,7 @@ input::selection {
   color: var(--text-primary);
   user-select: text;
 }
+#stream-url::placeholder,
 #url-input::placeholder {
   color: var(--text-muted);
   font-family: var(--font-sans);

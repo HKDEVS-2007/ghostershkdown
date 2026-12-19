@@ -65,6 +65,13 @@
           <span>Downloader</span>
           <span class="nav-badge" id="nav-active-badge">0</span>
         </button>
+        <button class="nav-item" data-nav="streams">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14M8 8a6 6 0 0 0 0 8M16 8a6 6 0 0 1 0 8"/>
+            <circle cx="12" cy="12" r="2" fill="currentColor"/>
+          </svg>
+          <span>Stream Downloads</span>
+        </button>
         <button class="nav-item" data-nav="hist">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
@@ -318,6 +325,25 @@
       </section>
 
       <!-- ── PAGE 2: LIBRARY / HISTORY ──────────────────────────────────── -->
+      <section id="page-streams" class="page">
+        <div class="page-scroll">
+          <div class="capture-box">
+            <div class="capture-top">
+              <label class="capture-heading" for="stream-url">Stream Downloads</label>
+              <span class="capture-sites">HLS · .m3u8</span>
+            </div>
+            <div class="url-bar-row">
+              <div class="url-input-shell">
+                <input id="stream-url" type="text" placeholder="Paste a video page or .m3u8 playlist URL" autocomplete="off" spellcheck="false" />
+                <button class="btn btn-ghost btn-sm" id="stream-paste">Paste</button>
+              </div>
+              <button class="btn btn-primary" id="stream-find">Find stream</button>
+            </div>
+            <div class="inspector-sub" id="stream-help">Play the video in the browser window, then select Inspect stream to choose a quality.</div>
+          </div>
+        </div>
+      </section>
+
       <section id="page-hist" class="page">
         <div class="page-scroll">
           <div class="toolbar-row">
@@ -384,13 +410,15 @@
               <div class="settings-row">
                 <div class="settings-info">
                   <strong>Concurrent Fragments per Download</strong>
-                  <p>Multi-threaded HLS/DASH fragment acceleration (similar to IDM segmented downloads).</p>
+                  <p>Auto starts a single HLS/DASH transfer with 16 workers and uses fewer for additional downloads. Reduce this if a server limits requests.</p>
                 </div>
                 <select class="select-input" id="set-fragments">
+                  <option value="0">Auto (recommended)</option>
                   <option value="4">4 threads (Conservative)</option>
                   <option value="8">8 threads (Balanced)</option>
                   <option value="12">12 threads (Fast)</option>
-                  <option value="16">16 threads (Maximum)</option>
+                  <option value="16">16 threads</option>
+                  <option value="24">24 threads</option>
                 </select>
               </div>
 

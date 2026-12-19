@@ -19,12 +19,16 @@ const cp = require('child_process');
 const { spawn, spawnSync } = cp;
 const os = require('os');
 const axios = require('axios');
+const transfer = require('./transfer');
+const { openParts, outputArgs, cleanParts } = require('./download-parts');
+const inspectHls = require('./hls-inspect');
+const inspectionKey = (bin, url, browser) => JSON.stringify([bin, url, browser ?? store.get('cookiesBrowser')]);
 
 const store = new Store({
   defaults: {
     downloadDir: path.join(os.homedir(), 'Downloads'),
     maxConcurrent: 3,
-    fragments: 8,
+    fragments: 0,
     cookiesBrowser: 'none',
     autoPaste: false,
     ffmpegPromptDismissed: false,
@@ -243,22 +247,40 @@ function detectJsRuntimes(forceRefresh = false) {
   return runtimes;
 }
 
-function getYtDlpVersion(binPath) {
+const execEngine = require('node:util').promisify(cp.execFile);
+const engineVersions = new Map();
+async function getYtDlpVersion(binPath) {
   if (!binPath || !fs.existsSync(binPath)) return null;
   try {
-    const r = spawnSync(binPath, ['--version'], { encoding: 'utf8', windowsHide: true, timeout: 6000 });
-    return r.status === 0 && r.stdout ? r.stdout.trim() : null;
+    const stamp = fs.statSync(binPath).mtimeMs;
+    const previous = engineVersions.get(binPath);
+    if (previous?.stamp === stamp) return previous.version;
+    const version = execEngine(binPath, ['--version'], { windowsHide: true, timeout: 8000 })
+      .then(r => r.stdout.trim()).catch(() => { engineVersions.delete(binPath); return null; });
+    engineVersions.set(binPath, { stamp, version });
+    return version;
   } catch (_) {
     return null;
   }
 }
 
-function getYtDlpCapabilities(binPath) {
+let pendingProbe;
+function prepareEngine(binPath) {
+  if (cachedCapabilities.bin === binPath) return Promise.resolve(cachedCapabilities);
+  if (pendingProbe?.bin === binPath) return pendingProbe.promise;
+  const promise = probeEngine(binPath).finally(() => {
+    if (pendingProbe?.promise === promise) pendingProbe = null;
+  });
+  pendingProbe = { bin: binPath, promise };
+  return promise;
+}
+
+async function probeEngine(binPath) {
   if (cachedCapabilities.bin === binPath) return cachedCapabilities;
   let jsRuntimes = false;
   let remoteComponents = false;
   try {
-    const r = spawnSync(binPath, ['--help'], {
+    const r = await execEngine(binPath, ['--help'], {
       encoding: 'utf8',
       windowsHide: true,
       timeout: 8000,
@@ -267,6 +289,8 @@ function getYtDlpCapabilities(binPath) {
     const help = (r.stdout || '') + (r.stderr || '');
     jsRuntimes = help.includes('--js-runtimes');
     remoteComponents = help.includes('--remote-components');
+    cachedCapabilities = { bin: binPath, jsRuntimes, remoteComponents, progressDelta: help.includes('--progress-delta') };
+    return cachedCapabilities;
   } catch (_) {}
   cachedCapabilities = { bin: binPath, jsRuntimes, remoteComponents };
   return cachedCapabilities;
@@ -345,8 +369,8 @@ function ensureYtDlp() {
   ];
 
   ytDlpInitPromise = downloadBinaryDirect(urls, managedYtDlpPath)
-    .then((bin) => {
-      const ver = getYtDlpVersion(bin);
+    .then(async (bin) => {
+      const ver = await getYtDlpVersion(bin);
       sendToRenderer('ytdlp-status', {
         state: 'ready',
         text: ver ? `yt-dlp ${ver}` : 'Engine ready',
@@ -380,7 +404,7 @@ async function updateYtDlp(force = false) {
   const ONE_DAY = 24 * 60 * 60 * 1000;
 
   if (!force && fs.existsSync(managedYtDlpPath) && now - lastCheck < ONE_DAY) {
-    const ver = getYtDlpVersion(managedYtDlpPath);
+    const ver = await getYtDlpVersion(managedYtDlpPath);
     sendToRenderer('ytdlp-status', {
       state: 'ready',
       text: ver ? `yt-dlp ${ver}` : 'Engine ready',
@@ -395,7 +419,7 @@ async function updateYtDlp(force = false) {
     if (!fs.existsSync(managedYtDlpPath)) {
       const bin = await ensureYtDlp();
       store.set('lastYtDlpUpdateCheck', Date.now());
-      return { updated: true, version: getYtDlpVersion(bin) };
+      return { updated: true, version: await getYtDlpVersion(bin) };
     }
 
     // Use yt-dlp's built-in atomic self-updater first
@@ -426,7 +450,7 @@ async function updateYtDlp(force = false) {
 
     cachedCapabilities = { bin: null, jsRuntimes: false, remoteComponents: false };
     store.set('lastYtDlpUpdateCheck', Date.now());
-    const ver = getYtDlpVersion(managedYtDlpPath);
+    const ver = await getYtDlpVersion(managedYtDlpPath);
     sendToRenderer('ytdlp-status', {
       state: 'ready',
       text: ver ? `yt-dlp ${ver}` : 'Engine ready',
@@ -438,7 +462,7 @@ async function updateYtDlp(force = false) {
       message: result.out.trim() || 'Up to date'
     };
   } catch (err) {
-    const ver = getYtDlpVersion(getActiveYtDlpBin());
+    const ver = await getYtDlpVersion(getActiveYtDlpBin());
     sendToRenderer('ytdlp-status', {
       state: ver ? 'ready' : 'error',
       text: ver ? `yt-dlp ${ver}` : 'Engine offline',
@@ -606,7 +630,8 @@ ipcMain.on('cancel-ffmpeg-setup', () => {
 // ── Crash Resume Persistence ──────────────────────────────────────────────────
 function loadResume() {
   try {
-    return JSON.parse(fs.readFileSync(resumeFile, 'utf8')) || [];
+    const entries = JSON.parse(fs.readFileSync(resumeFile, 'utf8'));
+    return Array.isArray(entries) ? entries.filter(entry => entry?.id) : [];
   } catch (_) {
     return [];
   }
@@ -628,6 +653,7 @@ function syncResumeFile() {
       thumbnail: d.thumbnail,
       format: d.format,
       dlDir: d.dlDir,
+      partsName: d.parts.name,
       platform: d.platform,
       duration: d.duration
     }));
@@ -637,7 +663,7 @@ function syncResumeFile() {
 // ── yt-dlp Argument Builders ──────────────────────────────────────────────────
 function buildRuntimeArgs(binPath) {
   const args = [];
-  const caps = getYtDlpCapabilities(binPath);
+  const caps = cachedCapabilities.bin === binPath ? cachedCapabilities : {};
   if (caps.jsRuntimes) {
     const runtimes = detectJsRuntimes();
     for (const rt of runtimes) {
@@ -686,9 +712,8 @@ function buildFetchArgs(binPath, { generic = false, url = '', cookiesBrowser } =
 
 function buildDownloadArgs(binPath, dl) {
   const ff = resolveFFmpeg();
-  const fragments = Math.min(16, Math.max(1, Number(store.get('fragments')) || 8));
+  const caps = cachedCapabilities.bin === binPath ? cachedCapabilities : {};
   const safeName = sanitizeFilename(dl.title);
-  const outTpl = path.join(dl.dlDir, `${safeName}.%(ext)s`);
 
   const args = [
     '--newline',
@@ -697,7 +722,7 @@ function buildDownloadArgs(binPath, dl) {
     '--no-playlist',
     '--no-warnings',
     '--continue',
-    '--concurrent-fragments', String(fragments),
+    ...transfer.transferArgs(store.get('fragments'), getRunningCount(), caps.progressDelta),
     '--fragment-retries', '15',
     '--retries', '10',
     '--extractor-retries', '5',
@@ -707,7 +732,7 @@ function buildDownloadArgs(binPath, dl) {
     'download:HKPROG|%(progress._percent_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress._speed_str)s|%(progress._eta_str)s|%(info.ext)s',
     '--print',
     'after_move:HKFINAL|%(filepath)s',
-    '-o', outTpl
+    ...outputArgs(dl.parts, safeName)
   ];
 
   if (ff.found) {
@@ -863,7 +888,11 @@ function runFetchProcess(bin, url, args, timeoutMs = 45000) {
   });
 }
 
-function buildMediaResponse(info, originalUrl, useGeneric = false) {
+const { sizeOf, fillDuration } = require('./media-size');
+
+async function buildMediaResponse(info, originalUrl, useGeneric = false) {
+  await fillDuration(info);
+  const duration = info.is_live ? 0 : info.duration;
   const ff = resolveFFmpeg();
   const formats = [];
   const rawFormats = Array.isArray(info.formats) ? info.formats : [];
@@ -873,19 +902,18 @@ function buildMediaResponse(info, originalUrl, useGeneric = false) {
     (f) => f.acodec && f.acodec !== 'none' && (!f.vcodec || f.vcodec === 'none')
   );
   audioFormats.sort((a, b) => (b.abr || b.tbr || 0) - (a.abr || a.tbr || 0));
-  const bestAudioBytes = audioFormats[0]
-    ? audioFormats[0].filesize || audioFormats[0].filesize_approx || 0
-    : 0;
+  const audio = audioFormats.find(f => f.ext === 'm4a') || audioFormats[0];
+  const bestAudioBytes = sizeOf(audio, duration);
 
   // Group video formats by height, picking the highest bitrate/fps candidate per resolution
   const videoByHeight = new Map();
   for (const f of rawFormats) {
-    const hasVideo = f.vcodec && f.vcodec !== 'none';
+    const hasVideo = f.vcodec !== 'none';
     const h = Number(f.height) || 0;
     if (!hasVideo || h <= 0) continue;
 
     // Without FFmpeg, prefer formats that already include audio
-    const hasAudio = f.acodec && f.acodec !== 'none';
+    const hasAudio = f.acodec !== 'none';
     if (!ff.found && !hasAudio) continue;
 
     const existing = videoByHeight.get(h);
@@ -900,9 +928,9 @@ function buildMediaResponse(info, originalUrl, useGeneric = false) {
   for (const h of sortedHeights) {
     if (formats.length >= 7) break;
     const f = videoByHeight.get(h).format;
-    const isProgressive = f.acodec && f.acodec !== 'none';
-    const vBytes = f.filesize || f.filesize_approx || 0;
-    const estBytes = vBytes ? (isProgressive ? vBytes : vBytes + bestAudioBytes) : 0;
+    const separate = f.acodec === 'none' && !!audio;
+    const vBytes = sizeOf(f, duration);
+    const estBytes = separate ? (vBytes && bestAudioBytes ? vBytes + bestAudioBytes : 0) : vBytes;
 
     let tag = '';
     if (h >= 2160) tag = '4K';
@@ -913,10 +941,14 @@ function buildMediaResponse(info, originalUrl, useGeneric = false) {
     const fps = f.fps && f.fps >= 50 ? `${Math.round(f.fps)}fps` : null;
     const hdr = f.dynamic_range && f.dynamic_range !== 'SDR' ? f.dynamic_range : null;
 
-    const selector = ff.found
+    const fallback = ff.found
       ? `bestvideo[height<=${h}][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=${h}]+bestaudio/best[height<=${h}]/best`
       : `best[height<=${h}][ext=mp4]/best[height<=${h}]/best`;
 
+    // Keep the download aligned with the rendition used for the size calculation.
+    const ids = separate ? [f.format_id, audio.format_id] : [f.format_id];
+    const selector = ids.every(id => id && /^[\w.-]+$/.test(id)) && (separate || f.acodec !== 'none')
+      ? ids.join('+') + '/' + fallback : fallback;
     formats.push({
       id: selector,
       label: `${h}p`,
@@ -927,12 +959,13 @@ function buildMediaResponse(info, originalUrl, useGeneric = false) {
       type: 'video',
       height: h,
       sizeBytes: estBytes,
+      estimated: separate || !f.filesize || selector === fallback,
       sizeLabel: formatBytes(estBytes)
     });
   }
 
   if (formats.length === 0) {
-    const estSize = info.filesize || info.filesize_approx || 0;
+    const estSize = sizeOf(info, duration) || sizeOf(rawFormats.at(-1), duration);
     formats.push({
       id: ff.found ? 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best' : 'best[ext=mp4]/best',
       label: 'Best Quality',
@@ -943,11 +976,13 @@ function buildMediaResponse(info, originalUrl, useGeneric = false) {
       type: 'video',
       height: 0,
       sizeBytes: estSize,
+      estimated: !info.filesize,
       sizeLabel: formatBytes(estSize)
     });
   }
 
   // Audio extraction options
+  const mp3Bytes = sizeOf({ abr: 320 }, duration);
   formats.push({
     id: 'bestaudio/best',
     label: 'MP3 320k',
@@ -957,8 +992,9 @@ function buildMediaResponse(info, originalUrl, useGeneric = false) {
     ext: 'mp3',
     type: 'audio',
     height: 0,
-    sizeBytes: bestAudioBytes,
-    sizeLabel: formatBytes(bestAudioBytes),
+    sizeBytes: mp3Bytes,
+    estimated: true,
+    sizeLabel: formatBytes(mp3Bytes),
     requiresFFmpeg: true
   });
 
@@ -972,6 +1008,7 @@ function buildMediaResponse(info, originalUrl, useGeneric = false) {
     type: 'audio',
     height: 0,
     sizeBytes: bestAudioBytes,
+    estimated: true,
     sizeLabel: formatBytes(bestAudioBytes)
   });
 
@@ -1007,17 +1044,35 @@ function buildMediaResponse(info, originalUrl, useGeneric = false) {
 }
 
 ipcMain.handle('fetch-info', async (evt, url, opts = {}) => {
-  const cleanUrl = String(url || '').trim();
+  let cleanUrl = String(url || '').trim();
   if (!cleanUrl || !/^https?:\/\//i.test(cleanUrl)) {
     return { success: false, error: 'Please enter a valid http:// or https:// URL.' };
   }
 
   activeFetchCount++;
   try {
+    if (opts.scan) {
+      cleanUrl = await require('./stream-picker')(mainWindow, cleanUrl);
+      if (!cleanUrl) return { success: false, error: 'Stream search closed without selecting a playlist.' };
+      opts.cookiesBrowser = 'none';
+    }
     const bin = await ensureYtDlp();
     const cookiesBrowser = opts.cookiesBrowser !== undefined ? opts.cookiesBrowser : store.get('cookiesBrowser');
+    const key = inspectionKey(bin, cleanUrl, cookiesBrowser);
+    const recent = transfer.lookup(key, 15000);
+    if (recent && !opts.scan) return recent.response;
+    async function finishInspection(info, generic) {
+      const response = await buildMediaResponse(info, cleanUrl, generic);
+      transfer.remember(key, info, response);
+      return response;
+    }
 
+    if (cookiesBrowser === 'none') {
+      const manifest = await inspectHls(cleanUrl);
+      if (manifest) return await finishInspection(manifest, false);
+    }
     // Attempt 1: Native extractor
+    await prepareEngine(bin);
     let res = await runFetchProcess(bin, cleanUrl, buildFetchArgs(bin, { url: cleanUrl, cookiesBrowser }), 45000);
 
     // If Windows Chrome/Edge locked cookie DB, retry transparently without cookies
@@ -1026,7 +1081,7 @@ ipcMain.handle('fetch-info', async (evt, url, opts = {}) => {
     }
 
     if (res.ok && res.info) {
-      return buildMediaResponse(res.info, cleanUrl, false);
+      return await finishInspection(res.info, false);
     }
 
     // Attempt 2: Generic extractor fallback only when URL isn't natively recognized
@@ -1038,7 +1093,7 @@ ipcMain.handle('fetch-info', async (evt, url, opts = {}) => {
         30000
       );
       if (genRes.ok && genRes.info) {
-        return buildMediaResponse(genRes.info, cleanUrl, true);
+        return await finishInspection(genRes.info, true);
       }
     }
 
@@ -1074,6 +1129,14 @@ function processQueue() {
 
 function spawnDownloadProcess(dl) {
   const args = buildDownloadArgs(dl.bin, dl);
+  const key = inspectionKey(dl.bin, dl.url, dl.cookiesBrowser);
+  let cached = !dl.triedMetadata && transfer.lookup(key);
+  const usedCache = Boolean(cached);
+  if (cached) {
+    dl.triedMetadata = true;
+    args.pop(); // Replace the final URL with the already extracted metadata.
+    args.push('--load-info-json', '-');
+  }
   dl.status = 'downloading';
   dl.killedForPause = false;
   dl.stderrLines = [];
@@ -1086,6 +1149,11 @@ function spawnDownloadProcess(dl) {
     windowsHide: true
   });
   dl.proc = proc;
+  if (cached) {
+    proc.stdin.on('error', () => {}); // Early engine exit is handled on close.
+    proc.stdin.end(cached.json);
+    cached = null;
+  }
   syncResumeFile();
 
   let stdoutBuf = '';
@@ -1097,7 +1165,7 @@ function spawnDownloadProcess(dl) {
     // 1. Machine-readable final path after post-processing/merging
     if (line.startsWith('HKFINAL|')) {
       const fp = line.slice('HKFINAL|'.length).trim();
-      if (fp) dl.filePath = fp;
+      if (fp) dl.filePath = path.resolve(dl.dlDir, fp);
       return;
     }
 
@@ -1250,24 +1318,30 @@ function spawnDownloadProcess(dl) {
   proc.on('close', (code) => {
     if (stdoutBuf.trim()) processLine(stdoutBuf);
 
-    // Paused cleanly: keep entry in activeDownloads so Resume works!
-    if (dl.killedForPause || dl.paused) {
-      dl.proc = null;
-      syncResumeFile();
-      processQueue();
-      return;
-    }
-
-    // Cancelled cleanly
+    dl.proc = null;
     if (dl.cancelled) {
-      delete activeDownloads[dl.id];
+      finishCancellation(dl);
+      return;
+    }
+    // A quick resume must wait for the old writer to exit.
+    if (dl.killedForPause || dl.paused) {
+      dl.killedForPause = false;
+      if (!dl.paused && !downloadQueue.includes(dl.id)) downloadQueue.push(dl.id);
       syncResumeFile();
       processQueue();
       return;
     }
 
+    if (usedCache && code !== 0 && !dl.lastPercent && activeDownloads[dl.id] === dl) {
+      transfer.forget(key);
+      spawnDownloadProcess(dl);
+      return;
+    }
     delete activeDownloads[dl.id];
     syncResumeFile();
+    // Keep failed transfers available to Retry, including their partial bytes.
+    if (code !== 0) interrupted.set(dl.id, { dlDir: dl.dlDir, partsName: dl.parts.name });
+    else cleanParts(dl.parts, false).catch(() => {});
 
     if (code === 0) {
       const finalExt = dl.format && dl.format.type === 'audio' ? (dl.format.ext || 'mp3') : 'mp4';
@@ -1328,11 +1402,20 @@ function spawnDownloadProcess(dl) {
   });
 }
 
+const starting = new Map();
+const interrupted = new Map();
 ipcMain.handle('start-download', async (evt, opts) => {
+  const pending = { cancelled: false };
+  starting.set(opts.id, pending);
   try {
     const bin = await ensureYtDlp();
-    const dlDir = opts.outputDir || store.get('downloadDir');
+    if (!transfer.lookup(inspectionKey(bin, opts.url, opts.cookiesBrowser))) await prepareEngine(bin);
+    if (pending.cancelled) return { success: true, cancelled: true };
+    const previous = interrupted.get(opts.resumeId);
+    const dlDir = previous?.dlDir || opts.outputDir || store.get('downloadDir');
     fs.ensureDirSync(dlDir);
+    const parts = openParts(dlDir, previous?.partsName);
+    interrupted.delete(opts.resumeId);
 
     const dl = {
       id: opts.id,
@@ -1343,6 +1426,7 @@ ipcMain.handle('start-download', async (evt, opts) => {
       duration: opts.duration || null,
       format: opts.format || { id: 'bestvideo+bestaudio/best', label: 'Best Quality', ext: 'mp4', type: 'video' },
       dlDir,
+      parts,
       useGeneric: Boolean(opts.useGeneric),
       cookiesBrowser: opts.cookiesBrowser,
       bin,
@@ -1364,6 +1448,8 @@ ipcMain.handle('start-download', async (evt, opts) => {
     return { success: true, queued: dl.status === 'queued' };
   } catch (err) {
     return { success: false, error: err.message || 'Could not initialize download engine.' };
+  } finally {
+    starting.delete(opts.id);
   }
 });
 
@@ -1388,27 +1474,43 @@ function resumeOne(id) {
   const dl = activeDownloads[id];
   if (!dl || !dl.paused || dl.cancelled) return;
   dl.paused = false;
-  dl.killedForPause = false;
   dl.status = 'queued';
-  if (!downloadQueue.includes(id)) downloadQueue.push(id);
+  if (!dl.proc && !downloadQueue.includes(id)) downloadQueue.push(id);
   sendToRenderer('dl-resumed', { id });
   processQueue();
 }
 
+async function finishCancellation(dl) {
+  delete activeDownloads[dl.id];
+  syncResumeFile();
+  processQueue();
+  try {
+    await cleanParts(dl.parts, true);
+    sendToRenderer('dl-cancelled', { id: dl.id });
+  } catch {
+    sendToRenderer('dl-cancelled', { id: dl.id, cleanupError: dl.parts.folder });
+  }
+}
+
 function cancelOne(id) {
   const dl = activeDownloads[id];
+  if (!dl) {
+    const pending = starting.get(id);
+    if (pending) {
+      pending.cancelled = true;
+      sendToRenderer('dl-cancelled', { id });
+    }
+    return;
+  }
+  if (dl.cancelled) return;
   const qIdx = downloadQueue.indexOf(id);
   if (qIdx >= 0) downloadQueue.splice(qIdx, 1);
-  if (dl) {
-    dl.cancelled = true;
-    dl.paused = false;
-    dl.killedForPause = false;
-    if (dl.proc) killProc(dl.proc);
-    delete activeDownloads[id];
-  }
+  dl.cancelled = true;
+  dl.status = 'cancelling';
   syncResumeFile();
-  sendToRenderer('dl-cancelled', { id });
-  processQueue();
+  if (dl.proc && !dl.killedForPause) killProc(dl.proc);
+  else if (dl.proc) return; // Pause already requested termination. Close will clean up.
+  else finishCancellation(dl);
 }
 
 ipcMain.on('dl-pause', (evt, id) => pauseOne(id));
@@ -1531,9 +1633,10 @@ if (!gotLock) {
       updateYtDlp(false).catch((e) => console.error('[HK] engine init:', e.message));
     }, 1200);
 
-    // Check for interrupted downloads from previous crash
+    // Snapshot before a new transfer can overwrite the resume file.
+    const list = loadResume();
+    for (const entry of list) interrupted.set(entry.id, entry);
     setTimeout(() => {
-      const list = loadResume();
       if (list.length > 0) {
         sendToRenderer('resume-interrupted', list);
       }
@@ -1570,9 +1673,10 @@ ipcMain.on('win-close', () => {
 });
 
 // ── Settings & Diagnostics IPC ────────────────────────────────────────────────
-function buildSettingsSnapshot() {
+async function buildSettingsSnapshot() {
   const ff = resolveFFmpeg();
   const ytBin = getActiveYtDlpBin();
+  if (ytBin) prepareEngine(ytBin);
   const runtimes = detectJsRuntimes();
   return {
     version: app.getVersion(),
@@ -1587,7 +1691,7 @@ function buildSettingsSnapshot() {
     ffmpegVersion: ff.found ? getFFmpegVersion() : null,
     ytDlpInstalled: Boolean(ytBin),
     ytDlpPath: ytBin || managedYtDlpPath,
-    ytDlpVersion: ytBin ? getYtDlpVersion(ytBin) : null,
+    ytDlpVersion: ytBin ? await getYtDlpVersion(ytBin) : null,
     jsRuntimes: runtimes,
     appDir,
     userData

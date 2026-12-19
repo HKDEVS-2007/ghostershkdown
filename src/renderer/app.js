@@ -117,7 +117,7 @@
     $('set-dl-dir').textContent = cfg.downloadDir || '—';
     $('ins-dir-label').textContent = cfg.downloadDir || '—';
     $('set-max-concurrent').value = String(cfg.maxConcurrent || 3);
-    $('set-fragments').value = String(cfg.fragments || 8);
+    $('set-fragments').value = String(cfg.fragments ?? 0);
     $('set-cookies-browser').value = cfg.cookiesBrowser || 'none';
     $('set-auto-paste').checked = Boolean(cfg.autoPaste);
 
@@ -231,14 +231,25 @@
     $('fetch-error-raw').classList.remove('show');
   }
 
-  function showFetchError(res) {
+  function showFetchError(res, stream = false) {
     const box = $('fetch-error');
     $('fetch-error-msg').textContent = res.error || 'Could not extract video metadata from this URL.';
     const actions = $('fetch-error-actions');
     actions.innerHTML = '';
+    const scan = document.createElement('button');
+    scan.className = 'btn btn-primary btn-sm';
+    scan.textContent = stream ? 'Try again' : 'Find stream in browser';
+    scan.addEventListener('click', () => {
+      if (!stream) {
+        $('stream-url').value = $('url-input').value;
+        switchPage('streams');
+      }
+      findStream();
+    });
+    actions.appendChild(scan);
 
     // 1-click Retry with Browser Cookies if site demands auth/bot check
-    if (res.needsCookies) {
+    if (!stream && res.needsCookies) {
       const browsers = ['firefox', 'chrome', 'edge', 'brave'];
       browsers.forEach((b) => {
         const btn = document.createElement('button');
@@ -247,7 +258,7 @@
         btn.addEventListener('click', () => doFetch({ cookiesBrowser: b }));
         actions.appendChild(btn);
       });
-    } else {
+    } else if (!stream) {
       const retryBtn = document.createElement('button');
       retryBtn.className = 'btn btn-secondary btn-sm';
       retryBtn.textContent = 'Retry';
@@ -274,11 +285,29 @@
   }
 
   // ── Fetch & Media Inspector ───────────────────────────────────────────────
+  function directPlaylist() {
+    return /\.m3u8$/i.test($('stream-url').value.trim().split(/[?#]/)[0]);
+  }
+
+  function updateStreamUI() {
+    const direct = directPlaylist();
+    $('stream-find').textContent = direct ? 'Inspect playlist' : 'Find stream';
+    $('stream-help').textContent = direct
+      ? 'Inspect this playlist directly to choose a quality. Keep the full link, including any token.'
+      : 'Play the video in the browser window, then select Inspect stream to choose a quality.';
+  }
+
+  function findStream() {
+    updateStreamUI();
+    return doFetch({ stream: true, scan: !directPlaylist(), cookiesBrowser: 'none' });
+  }
+
   async function doFetch(opts = {}) {
-    const url = $('url-input').value.trim();
+    const input = $(opts.stream ? 'stream-url' : 'url-input');
+    const url = input.value.trim();
     if (!url) {
       toast('Paste a video or audio URL first.', 'warn');
-      $('url-input').focus();
+      input.focus();
       return;
     }
     if (!/^https?:\/\//i.test(url)) {
@@ -288,6 +317,9 @@
     if (state.isFetching) return;
 
     state.isFetching = true;
+    const capture = input.closest('.capture-box');
+    capture.after($('fetch-loading'), $('fetch-error'), $('inspector'));
+    $('stream-find').disabled = true;
     state.lastFetchUrl = url;
     hideFetchError();
     $('inspector').classList.remove('show');
@@ -301,9 +333,10 @@
       : 'Inspecting media streams...';
 
     try {
+      if (opts.scan) $('fetch-loading-text').textContent = 'Play the video in the new window to detect HLS streams. Close it to cancel.';
       const res = await window.hk.fetchInfo(url, opts);
       if (!res || !res.success) {
-        showFetchError(res || { error: 'Unknown fetch error.' });
+        showFetchError(res || { error: 'Unknown fetch error.' }, opts.stream);
         return null;
       }
 
@@ -328,13 +361,14 @@
       renderInspector(state.videoInfo);
       return res;
     } catch (err) {
-      showFetchError({ error: err.message || 'Failed to communicate with download engine.' });
+      showFetchError({ error: err.message || 'Failed to communicate with download engine.' }, opts.stream);
       return null;
     } finally {
       state.isFetching = false;
       $('fetch-loading').classList.remove('show');
       $('btn-fetch').disabled = false;
       $('btn-quick-dl').disabled = false;
+      $('stream-find').disabled = false;
     }
   }
 
@@ -403,9 +437,10 @@
       const btn = document.createElement('button');
       btn.className = 'fmt-tile' + (fmt.type === 'audio' ? ' audio' : '');
       const badges = [fmt.tag, fmt.fps, fmt.hdr].filter(Boolean).join(' ');
-      const subText = fmt.sizeLabel
-        ? `~${fmt.sizeLabel} · ${fmt.ext.toUpperCase()}`
-        : fmt.ext.toUpperCase();
+      const size = state.videoInfo.isLive ? 'Live · No fixed size'
+        : fmt.sizeLabel ? (fmt.estimated ? '≈ ' : '') + fmt.sizeLabel : 'Size unavailable';
+      const subText = size + ' · ' + fmt.ext.toUpperCase();
+      if (fmt.estimated && fmt.sizeLabel) btn.title = 'Estimated size. The final file may vary.';
 
       btn.innerHTML = `
         <div class="fmt-tile-top">
@@ -459,6 +494,7 @@
     updateSidebarCounts();
 
     const res = await window.hk.startDownload({
+      resumeId: opts.id,
       id: dl.id,
       url: dl.url,
       title: dl.title,
@@ -471,6 +507,7 @@
       outputDir: state.cfg.downloadDir
     });
 
+    if (res?.cancelled) return;
     if (!res || !res.success) {
       dl.status = 'error';
       dl.errMsg = (res && res.error) || 'Failed to start download.';
@@ -705,6 +742,7 @@
 
     const formatted = formatSpeed(totalBps);
     $('tb-speed-val').textContent = formatted;
+    $('tb-speed').title = (totalBps * 8 / 1000000).toFixed(2) + ' Mbps across all downloads';
     $('dock-speed').textContent = formatted;
     $('tb-speed').classList.toggle('active', totalBps > 0);
 
@@ -872,6 +910,19 @@
 
     // URL capture bar
     const urlInput = $('url-input');
+    const streamInput = $('stream-url');
+    streamInput.addEventListener('input', updateStreamUI);
+    streamInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') findStream();
+    });
+    $('stream-find').addEventListener('click', findStream);
+    $('stream-paste').addEventListener('click', async () => {
+      const text = (await window.hk.readClipboard() || '').trim();
+      if (!text) return toast('Clipboard is empty.', 'warn');
+      streamInput.value = text;
+      updateStreamUI();
+      streamInput.focus();
+    });
     urlInput.addEventListener('input', updateUrlInputUI);
     urlInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') doFetch();
@@ -893,6 +944,7 @@
     $('btn-clear-url').addEventListener('click', () => {
       urlInput.value = '';
       updateUrlInputUI();
+      if (!$('page-dl').contains($('inspector'))) return urlInput.focus();
       hideFetchError();
       $('inspector').classList.remove('show');
       state.videoInfo = null;
@@ -938,6 +990,7 @@
         useGeneric: state.videoInfo.useGeneric,
         cookiesBrowser: state.videoInfo.cookiesBrowser
       });
+      if (state.page === 'streams') setFilter('all');
     });
 
     // Queue toolbar actions
@@ -973,6 +1026,7 @@
       else if (action === 'folder' && dl.filePath) window.hk.showInFolder(dl.filePath);
       else if (action === 'retry') {
         enqueueDownload({
+          id: dl.id,
           url: dl.url,
           title: dl.title,
           thumbnail: dl.thumbnail,
@@ -984,6 +1038,7 @@
         });
       } else if (action === 'retry-cookies') {
         enqueueDownload({
+          id: dl.id,
           url: dl.url,
           title: dl.title,
           thumbnail: dl.thumbnail,
@@ -1242,7 +1297,8 @@
       updateSingleDownloadCard(id);
     });
 
-    window.hk.on('dl-cancelled', ({ id }) => {
+    window.hk.on('dl-cancelled', ({ id, cleanupError }) => {
+      if (cleanupError) toast('Cancelled, but could not remove temporary files in ' + cleanupError, 'warn');
       const dl = state.downloads.get(id);
       if (!dl) return;
       dl.status = 'cancelled';
