@@ -5,20 +5,37 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const repo='HKDEVS-2007/HK-DOWN';
 const releases='https://github.com/'+repo+'/releases/';
 const local=location.protocol==='file:';
+const localFile='HK Downloader Setup 2.0.7.exe';
+const localUrl='../dist/HK%20Downloader%20Setup%202.0.7.exe';
 const knownZip=releases+'download/HkDownloaderByHKUKO%28ELECTRON%2BNODE.js%29/hkdown.zip';
 function useRelease(href,note,filename){
   for(const link of all('[data-download]')){
     link.href=href;
     if(filename)link.download=filename;
+    else link.removeAttribute('download');
     link.title=note;
   }
   all('[data-spec]').forEach(label=>label.textContent=note);
 }
+async function tryLocalInstaller(){
+  try{
+    const res=await fetch(localUrl,{method:'HEAD',signal:AbortSignal.timeout(3000)});
+    const type=res.headers?.get?.('content-type')||'';
+    if(res.ok && !/text\/html/i.test(type)){
+      one('.eyebrow [data-build]').textContent='v2.0.7';
+      useRelease(localUrl,'v2.0.7  ·  Windows x64  ·  241 MB',localFile);
+      return true;
+    }
+  }catch{}
+  return false;
+}
 if(local){
   one('.eyebrow [data-build]').textContent='v2.0.7';
-  useRelease('../dist/stream-cookies/HK%20Downloader%20Setup%202.0.7.exe','v2.0.7  ·  Windows x64  ·  Local build','HK Downloader Setup 2.0.7.exe');
+  useRelease(localUrl,'v2.0.7  ·  Windows x64  ·  241 MB',localFile);
 }else{
-  findRelease().catch(()=>useRelease(releases+'latest','View available Windows builds on GitHub'));
+  tryLocalInstaller().then(found=>{
+    if(!found) return findRelease();
+  }).catch(()=>useRelease(releases+'latest','View available Windows builds on GitHub'));
 }
 async function findRelease(){
   const result=await fetch('https://api.github.com/repos/'+repo+'/releases/latest',{signal:AbortSignal.timeout(5500)});

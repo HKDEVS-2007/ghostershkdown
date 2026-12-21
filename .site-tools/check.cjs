@@ -40,7 +40,7 @@ app.whenReady().then(async()=>{
   const old=release+'HkDownloaderByHKUKO%28ELECTRON%2BNODE.js%29/hkdown.zip';
   const setup=release+'v2.0.7/HK-Downloader-Setup-2.0.7.exe';
   for(const [url,expected] of [[old,old],[setup,setup],[null,'https://github.com/HKDEVS-2007/HK-DOWN/releases/latest']]){
-    const data={tag_name:'v2.0.7',assets:[{name:url?.split('/').pop(),browser_download_url:url,size:253823623}]};
+    const data={tag_name:'v2.0.7',assets:[{name:url?.split('/').pop(),browser_download_url:url,size:252844012}]};
     const actual=await run(`(async()=>{const fetch=async()=>({ok:${!!url},json:async()=> (${JSON.stringify(data)})});${script}
       await new Promise(done=>setTimeout(done,50));return all('[data-download]').map(el=>el.href)})()`);
     assert.ok(actual.every(v=>v===expected));

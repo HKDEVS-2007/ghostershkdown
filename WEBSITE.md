@@ -1,10 +1,10 @@
 # HK Downloader website
 
-Open [website/index.html](website/index.html) directly in a browser to preview the page. The Windows buttons use the local installer in `dist/stream-cookies/HK Downloader Setup 2.0.7.exe` when opened from this checkout over `file:`.
+Open [website/index.html](website/index.html) directly in a browser to preview the page. The Windows buttons download the local installer directly from `dist/HK Downloader Setup 2.0.7.exe` when opened over `file:` or served from the repository root.
 
 ## Publish
 
-1. When ready to distribute v2.0.7, create or update the release tagged `v2.0.7` at [HK-DOWN releases](https://github.com/HKDEVS-2007/HK-DOWN/releases/new). Attach the installer from `dist/stream-cookies`. Mark it as the latest stable release.
+1. When ready to distribute v2.0.7, create or update the release tagged `v2.0.7` at [HK-DOWN releases](https://github.com/HKDEVS-2007/HK-DOWN/releases/new). Attach the installer from `dist/`. Mark it as the latest stable release.
 2. Upload only the `website` directory to [Netlify Drop](https://app.netlify.com/drop). The directory contains its own index.html, fonts, graphics and scripts. For a Git-connected site set the publish directory to `website` and leave the build command empty.
 3. Check the version below the live download button. The site fetches the newest published release automatically from GitHub and highlights v2.0.7.
 
