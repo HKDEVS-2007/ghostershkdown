@@ -44,6 +44,8 @@ h1 em{margin-left:.035em;letter-spacing:-.025em}
 .tour{font-size:14px;letter-spacing:-.02em;color:#dcdae7;display:inline-flex;white-space:nowrap;font-weight:600}
 .tour:hover{color:var(--accent)}
 .spec{margin-top:16px;color:#9491a5;font-size:12px;letter-spacing:.018em}
+.manual-dl{color:var(--accent);font-weight:650;text-decoration:underline;text-underline-offset:3px;pointer-events:auto}
+.manual-dl:hover{color:#fff}
 .art{position:relative;align-self:stretch;display:grid;place-items:center}
 .object{width:130%;aspect-ratio:1;position:absolute;display:grid;place-items:center;isolation:isolate;transform:translate(1%,1%);background:radial-gradient(ellipse 35% 9% at 50% 83%,#8558ff24,transparent),radial-gradient(ellipse 47% 47%,#5a2ad044,transparent)}
 .object:before{content:"";width:175%;height:134%;position:absolute;z-index:-2;background:radial-gradient(ellipse at 51% 50%,#502cc93d,transparent 54%),radial-gradient(ellipse at 72% 24%,#4729a01c,transparent 46%);pointer-events:none}
