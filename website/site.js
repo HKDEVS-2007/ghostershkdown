@@ -7,8 +7,15 @@ const releases='https://github.com/'+repo+'/releases/';
 const local=location.protocol==='file:';
 const localFile='HK Downloader Setup 2.0.7.exe';
 const localUrl='../dist/HK%20Downloader%20Setup%202.0.7.exe';
+const fallbackDirectUrl=releases+'download/v2.0.7/HK-Downloader-Setup-2.0.7.exe';
 const knownZip=releases+'download/HkDownloaderByHKUKO%28ELECTRON%2BNODE.js%29/hkdown.zip';
+let resolvedHref=null;
+let statusNote='v2.0.7  ·  Windows x64  ·  241 MB';
+let feedbackTimer=null;
+let releaseTask=null;
 function useRelease(href,note,filename){
+  resolvedHref=href;
+  statusNote=note;
   for(const link of all('[data-download]')){
     link.href=href;
     if(filename)link.download=filename;
@@ -17,25 +24,48 @@ function useRelease(href,note,filename){
   }
   all('[data-spec]').forEach(label=>label.textContent=note);
 }
-async function tryLocalInstaller(){
-  try{
-    const res=await fetch(localUrl,{method:'HEAD',signal:AbortSignal.timeout(3000)});
-    const type=res.headers?.get?.('content-type')||'';
-    if(res.ok && !/text\/html/i.test(type)){
-      one('.eyebrow [data-build]').textContent='v2.0.7';
-      useRelease(localUrl,'v2.0.7  ·  Windows x64  ·  241 MB',localFile);
-      return true;
-    }
-  }catch{}
-  return false;
+function showDownloadFeedback(text,reset=false){
+  clearTimeout(feedbackTimer);
+  all('[data-spec]').forEach(label=>label.textContent=text);
+  if(reset) feedbackTimer=setTimeout(()=>{
+    all('[data-spec]').forEach(label=>label.textContent=statusNote);
+  },5000);
+}
+function startDirectDownload(href,filename){
+  const a=document.createElement('a');
+  a.href=href;
+  if(filename) a.download=filename;
+  a.rel='noopener';
+  a.hidden=true;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  showDownloadFeedback('Download started — check your browser downloads.',true);
 }
 if(local){
   one('.eyebrow [data-build]').textContent='v2.0.7';
   useRelease(localUrl,'v2.0.7  ·  Windows x64  ·  241 MB',localFile);
 }else{
-  tryLocalInstaller().then(found=>{
-    if(!found) return findRelease();
-  }).catch(()=>useRelease(releases+'latest','View available Windows builds on GitHub'));
+  releaseTask=findRelease().catch(()=>{
+    useRelease(fallbackDirectUrl,'v2.0.7  ·  Windows EXE  ·  241 MB');
+    return fallbackDirectUrl;
+  });
+}
+for(const link of all('[data-download]')){
+  link.addEventListener('click',async e=>{
+    if(local){
+      showDownloadFeedback('Download started — check your browser downloads.',true);
+      return;
+    }
+    e.preventDefault();
+    if(resolvedHref){
+      startDirectDownload(resolvedHref);
+      return;
+    }
+    showDownloadFeedback('Starting download…');
+    const href=(await releaseTask)||fallbackDirectUrl;
+    startDirectDownload(href);
+  });
 }
 async function findRelease(){
   const result=await fetch('https://api.github.com/repos/'+repo+'/releases/latest',{signal:AbortSignal.timeout(5500)});
@@ -47,7 +77,7 @@ async function findRelease(){
   if(decodeURIComponent(file.browser_download_url)===decodeURIComponent(knownZip)){
     useRelease(knownZip,'Windows ZIP · v1.0.2 · 436 MB');
     one('.eyebrow [data-build]').textContent='v2.0.7 preview';
-    return;
+    return knownZip;
   }
   const version=(file.name.match(/\d+\.\d+\.\d+/)||data.tag_name.match(/\d+\.\d+\.\d+/))?.[0];
   const label=version?'v'+version:'Latest release';
@@ -66,6 +96,7 @@ async function findRelease(){
     details.append(summary,notes);
     one('.versions').prepend(details);
   }
+  return file.browser_download_url;
 }
 const menu=one('.menu'),nav=one('nav');
 function toggle(open){
