@@ -2,14 +2,14 @@
 const one = selector=>document.querySelector(selector);
 const all = selector=>[...document.querySelectorAll(selector)];
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-const repo='HKDEVS-2007/HK-DOWN';
+const repo='HKDEVS-2007/ghostershkdown';
 const releases='https://github.com/'+repo+'/releases/';
 const releasesPageUrl='https://github.com/'+repo+'/releases';
 const apiUrl='https://api.github.com/repos/'+repo+'/releases/latest';
 const local=location.protocol==='file:';
 const localFile='HK Downloader Setup 2.0.7.exe';
 const localUrl='../dist/HK%20Downloader%20Setup%202.0.7.exe';
-const fallbackDirectUrl=releases+'download/v2.0.7/HK-Downloader-Setup-2.0.7.exe';
+const fallbackDirectUrl=releases+'download/v2.0.7/HK.Downloader.Setup.2.0.7.exe';
 const knownZip=releases+'download/HkDownloaderByHKUKO%28ELECTRON%2BNODE.js%29/hkdown.zip';
 const ALLOWED_VIEWS=Object.freeze({
   quality:'Video quality selection and download queue with sample transfers',

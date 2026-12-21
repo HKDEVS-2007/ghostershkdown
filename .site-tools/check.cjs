@@ -36,9 +36,9 @@ app.whenReady().then(async()=>{
   assert.ok(fs.statSync(require('url').fileURLToPath(local)).size > 100000000);
   assert.equal(await run("document.querySelector('.credit a').href"),'https://ghoster.netlify.app/');
   const script=fs.readFileSync(path.join(__dirname,'../website/site.js'),'utf8').split('const menu=')[0].replace("const local=location.protocol==='file:'","const local=false");
-  const release='https://github.com/HKDEVS-2007/HK-DOWN/releases/download/';
+  const release='https://github.com/HKDEVS-2007/ghostershkdown/releases/download/';
   const old=release+'HkDownloaderByHKUKO%28ELECTRON%2BNODE.js%29/hkdown.zip';
-  const setup=release+'v2.0.7/HK-Downloader-Setup-2.0.7.exe';
+  const setup=release+'v2.0.7/HK.Downloader.Setup.2.0.7.exe';
   for(const [url,expected] of [[old,old],[setup,setup],[null,setup]]){
     const data={tag_name:'v2.0.7',assets:[{name:url?.split('/').pop(),browser_download_url:url,size:252844012}]};
     const actual=await run(`(async()=>{const fetch=async()=>({ok:${!!url},json:async()=> (${JSON.stringify(data)})});${script}

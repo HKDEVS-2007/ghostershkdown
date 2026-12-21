@@ -4,11 +4,11 @@ Open [website/index.html](website/index.html) directly in a browser to preview t
 
 ## Publish
 
-1. When ready to distribute v2.0.7, create or update the release tagged `v2.0.7` at [HK-DOWN releases](https://github.com/HKDEVS-2007/HK-DOWN/releases/new). Attach the installer from `dist/`. Mark it as the latest stable release.
+1. When ready to distribute v2.0.7, create or update the release tagged `v2.0.7` at [ghostershkdown releases](https://github.com/HKDEVS-2007/ghostershkdown/releases/new). Attach the installer from `dist/`. Mark it as the latest stable release.
 2. Upload only the `website` directory to [Netlify Drop](https://app.netlify.com/drop). The directory contains its own index.html, fonts, graphics and scripts. For a Git-connected site set the publish directory to `website` and leave the build command empty.
 3. Check the version below the live download button. The site fetches the newest published release automatically from GitHub and highlights v2.0.7.
 
-When served over HTTP or HTTPS, the page fetches the newest stable release asset URL from HKDEVS-2007/HK-DOWN so clicking Download starts the installer download directly without opening GitHub. It prefers a Windows setup EXE and falls back to a ZIP, or directly to the v2.0.7 release download URL if the API request fails. Versioned tags like `v2.0.7` with short plain-text release notes will also populate the newest changelog entry. Screenshots and older changelog entries are curated in the site.
+When served over HTTP or HTTPS, the page fetches the newest stable release asset URL from HKDEVS-2007/ghostershkdown so clicking Download starts the installer download directly without opening GitHub. It prefers a Windows setup EXE and falls back to a ZIP, or directly to the v2.0.7 release download URL if the API request fails. Versioned tags like `v2.0.7` with short plain-text release notes will also populate the newest changelog entry. Screenshots and older changelog entries are curated in the site.
 
 ## Maintain
 
