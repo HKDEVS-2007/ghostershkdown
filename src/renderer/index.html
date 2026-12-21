@@ -192,8 +192,8 @@
           <!-- Smart URL Capture Box -->
           <div class="capture-box">
             <div class="capture-top">
-              <span class="capture-heading">New Transfer</span>
-              <span class="capture-sites">YouTube · TikTok · Instagram · X · Twitch · Vimeo · SoundCloud · 1000+ sites</span>
+              <label class="capture-heading" for="url-input">Download a video</label>
+              <button class="capture-sites save-folder" id="save-folder" title="Change download folder">Save to <span id="save-label">Downloads</span> · Change</button>
             </div>
             <div class="url-bar-row">
               <div class="url-input-shell">
@@ -203,7 +203,7 @@
                   </svg>
                 </span>
                 <span class="platform-chip" id="platform-chip"></span>
-                <input id="url-input" type="text" placeholder="Paste any video or audio URL and press Enter..." autocomplete="off" spellcheck="false" />
+                <input id="url-input" type="text" placeholder="Paste a link from your browser or Share menu" autocomplete="off" spellcheck="false" />
                 <button class="input-inline-btn" id="btn-paste" title="Paste URL from clipboard">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                     <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
@@ -213,30 +213,31 @@
                 <button class="input-inline-btn" id="btn-clear-url" title="Clear input" style="display:none">Clear</button>
               </div>
 
-              <button class="btn btn-primary" id="btn-fetch">
+              <button class="btn btn-secondary" id="btn-fetch" title="Compare video sizes or choose audio only">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
                 </svg>
-                Inspect
+                Choose quality
               </button>
 
-              <button class="btn btn-secondary" id="btn-quick-dl" title="Fetch and immediately download Best Quality MP4">
+              <button class="btn btn-primary" id="btn-quick-dl" title="Start downloading the highest available quality">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
                 </svg>
-                Quick Grab
+                Download best
               </button>
             </div>
+            <div class="download-guide">Paste a link and select <b>Download best</b> to start. Press Enter to compare sizes or save audio only.</div>
           </div>
 
           <!-- Fetch Loading Indicator -->
-          <div class="fetch-loading" id="fetch-loading">
+          <div class="fetch-loading" id="fetch-loading" role="status">
             <div class="spinner"></div>
             <span id="fetch-loading-text">Extracting stream metadata...</span>
           </div>
 
           <!-- Inline Fetch Error Diagnostics -->
-          <div class="callout" id="fetch-error">
+          <div class="callout" id="fetch-error" role="alert">
             <div class="callout-head">
               <span class="callout-icon">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -330,16 +331,29 @@
           <div class="capture-box">
             <div class="capture-top">
               <label class="capture-heading" for="stream-url">Stream Downloads</label>
-              <span class="capture-sites">HLS · .m3u8</span>
+              <span class="capture-sites">Vimeo · HLS · DASH · MP4 · WebM</span>
             </div>
             <div class="url-bar-row">
               <div class="url-input-shell">
-                <input id="stream-url" type="text" placeholder="Paste a video page or .m3u8 playlist URL" autocomplete="off" spellcheck="false" />
+                <input id="stream-url" type="text" placeholder="Paste a video page, player link, or direct media URL" autocomplete="off" spellcheck="false" />
                 <button class="btn btn-ghost btn-sm" id="stream-paste">Paste</button>
               </div>
               <button class="btn btn-primary" id="stream-find">Find stream</button>
+              <button class="btn btn-secondary" id="stream-elements" title="Open the page and scan its live DevTools Elements tree">Inspect Elements</button>
             </div>
-            <div class="inspector-sub" id="stream-help">Play the video in the browser window, then select Inspect stream to choose a quality.</div>
+            <div class="inspector-sub" id="stream-help">Paste the page URL from the address bar. If the browser opens, play the video and select Inspect.</div>
+            <div class="stream-access">
+              <label for="stream-cookies">Browser cookies</label>
+              <select class="select-input" id="stream-cookies">
+                <option value="">Use Settings</option>
+                <option value="none">Off</option>
+                <option value="chrome">Chrome</option>
+                <option value="firefox">Firefox</option>
+                <option value="edge">Edge</option>
+                <option value="brave">Brave</option>
+              </select>
+              <span>Choose the browser where you’re signed in to the video site.</span>
+            </div>
           </div>
         </div>
       </section>
@@ -568,6 +582,7 @@
 <!-- ── Toast Stack ────────────────────────────────────────────────────────── -->
 <div id="toast-container"></div>
 
+<script src="../stream-source.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

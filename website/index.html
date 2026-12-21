@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#08080c">
+  <meta name="author" content="GhosT'ers Solution">
+  <title>HK Downloader — Video &amp; stream downloads for Windows</title>
+  <meta name="description" content="Download videos, HLS streams and audio on Windows. Compare quality and size, queue transfers, and keep your offline library organized with HK Downloader.">
+  <link rel="icon" href="assets/mark.svg">
+  <link rel="stylesheet" href="site.css">
+  <script defer src="site.js"></script>
+</head>
+<body id="top">
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="down" viewBox="0 0 24 24"><path d="M12 2v14m-6-6 6 6 6-6M3 17v4h18v-4"/></symbol>
+  <symbol id="windows" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M1 1h10v10H1zm12 0h10v10H13zM1 13h10v10H1zm12 0h10v10H13z"/></symbol>
+  <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+</svg>
+<header>
+  <div class="wrap bar">
+    <a href="#top" class="brand"><img src="assets/mark.svg" alt="" width="32" height="32">HK Downloader</a>
+    <nav id="nav" aria-label="Main">
+      <a href="#top" aria-current="location">Overview</a>
+      <a href="#platforms">Platforms</a>
+      <a href="#features">Features</a>
+      <a href="#changelog">Changelog</a>
+    </nav>
+    <a class="small-button" data-download href="https://github.com/HKDEVS-2007/HK-DOWN/releases/latest">Download <svg><use href="#down"/></svg></a>
+    <button class="menu" aria-expanded="false" aria-controls="nav" aria-label="Toggle navigation"><span></span><span></span></button>
+  </div>
+</header>
+<main>
+  <section class="hero wrap" aria-label="HK Downloader for Windows">
+    <div class="intro">
+      <a class="eyebrow" href="#changelog"><span class="light"></span><span data-build>v2.0.7</span><span class="slash"></span>Windows desktop app</a>
+      <h1>Your videos,<br><em>offline.</em></h1>
+      <p>Save videos in up to 4K, capture HLS streams, and extract audio. All in one Windows app.</p>
+      <div class="actions">
+        <a class="primary" data-download href="https://github.com/HKDEVS-2007/HK-DOWN/releases/latest"><svg><use href="#windows"/></svg>Download for Windows</a>
+        <a class="tour" href="#features">Explore features <svg viewBox="0 0 24 24"><path d="M12 3v18m-7-7 7 7 7-7"/></svg></a>
+      </div>
+      <div class="spec" data-spec>Windows x64 &nbsp; · &nbsp; GitHub Releases</div>
+    </div>
+    <div class="art" aria-hidden="true">
+      <div class="object">
+        <div class="orbit wide"><i></i></div><div class="orbit thin"><i></i></div>
+        <div class="orbit near"><i></i></div>
+        <img class="poster" src="assets/arrow.webp" alt="" width="1000" height="1000">
+      </div>
+    </div>
+  </section>
+  <section id="platforms" aria-label="Supported platforms" class="wrap platform-strip">
+    <h2>Works with</h2>
+    <ul>
+      <li><img src="assets/Youtube.svg" alt="">YouTube</li>
+      <li><img src="assets/Instagram.svg" alt="">Instagram</li>
+      <li><img src="assets/Tiktok.svg" alt="">TikTok</li>
+      <li><img src="assets/X.svg" alt="X"></li>
+      <li><img src="assets/Twitch.svg" alt="">Twitch</li>
+      <li><img src="assets/Vimeo.svg" alt="">Vimeo</li>
+      <li><img src="assets/Soundcloud.svg" alt="">SoundCloud</li>
+    </ul>
+  </section>
+  <section class="wrap showcase reveal" id="features">
+    <div class="label">Inside HK Downloader <span data-build>v2.0.7</span></div>
+    <h2>Choose what you <em>keep.</em></h2>
+    <div class="display">
+      <div class="choices" role="group" aria-label="Select application screenshot">
+        <button data-view="quality" aria-pressed="true"><span>01</span><strong>Up to 4K</strong><small>Compare resolutions and file sizes before you download. Switch to audio for MP3 or M4A.</small></button>
+        <button data-view="streams" aria-pressed="false"><span>02</span><strong>Stream downloads</strong><small>Inspect Vimeo player links, HLS and DASH manifests, and direct video files with optional browser cookies.</small></button>
+        <button data-view="library" aria-pressed="false"><span>03</span><strong>Offline library</strong><small>Search past transfers, play a saved file, or open its folder without leaving your library.</small></button>
+      </div>
+      <button class="expand" aria-label="Enlarge application screenshot">
+        <img id="shot" width="1240" height="790" loading="lazy" src="assets/quality.png" alt="Video quality selection and download queue with sample transfers">
+        <span><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></span>
+      </button>
+    </div>
+    <p class="note">Screenshots use sample transfers. Quality and availability depend on the source. Use HK Downloader only for media you have permission to save.</p>
+  </section>
+  <section class="reveal release wrap" id="changelog">
+    <div><div class="label">Changelog</div><h2>What’s <em>new.</em></h2>
+    <a class="tour" href="https://github.com/HKDEVS-2007/HK-DOWN/releases">GitHub releases <svg><use href="#external"/></svg></a></div>
+    <div class="versions">
+      <details open><summary>v2.0.7 <span>Stream cookies &amp; safer saves</span></summary><p>Choose browser cookies per stream and retry with Chrome, Firefox, Edge, or Brave when a video requires sign-in. Also adds safer filename numbering, verified output checks, clearer folder errors, and updated Download best controls.</p></details>
+      <details><summary>v2.0.6 <span>More stream sources</span></summary><p>Inspect Vimeo players, HLS and DASH manifests, and direct video files. Use Inspect Elements to search the live page for video sources, then press Ctrl+Shift+E to rescan during playback.</p></details>
+      <details><summary>v2.0.5 <span>Cleaner cancellations</span></summary><p>Cancel a transfer to remove its temporary parts. Pause it to keep those parts for later.</p></details>
+      <details><summary>v2.0.4 <span>Faster transfers</span></summary><p>Inspect compatible HLS playlists directly and download segments in parallel with up to 24 workers.</p></details>
+      <details><summary>v2.0.3 <span>File size previews</span></summary><p>Compare sizes by quality. An ≈ symbol marks estimates based on the available media information.</p></details>
+      <details><summary>v2.0.2 <span>Stream Downloads tab</span></summary><p>Open the stream finder directly or inspect a playlist URL in its own tab.</p></details>
+      <details><summary>v2.0.1 <span>Embedded video detection</span></summary><p>Detect HLS playlists in the built-in browser and select the stream to inspect.</p></details>
+    </div>
+  </section>
+  <section class="closing reveal">
+    <div class="wrap">
+      <img src="assets/mark.svg" width="48" height="48" alt="">
+      <h2>Take it <em>offline.</em></h2>
+      <a class="primary" data-download href="https://github.com/HKDEVS-2007/HK-DOWN/releases/latest"><svg><use href="#windows"/></svg>Download for Windows</a>
+      <div class="spec" data-spec>Windows x64 · GitHub Releases</div>
+    </div>
+  </section>
+</main>
+<footer class="wrap">
+  <a class="brand" href="#top"><img src="assets/mark.svg" alt="" width="24" height="24">HK Downloader</a>
+  <div class="credit">Developed by <a href="https://ghosters.netlify.app/" target="_blank" rel="noopener noreferrer">GhosT'ers Solution <svg aria-hidden="true"><use href="#external"/></svg></a></div>
+  <a href="https://github.com/HKDEVS-2007/HK-DOWN">GitHub <svg><use href="#external"/></svg></a>
+  <a href="#top">Back to top ↑</a>
+</footer>
+<dialog aria-label="Application screenshot"><form method="dialog"><button aria-label="Close screenshot">×</button></form><img alt=""></dialog>
+</body>
+</html>

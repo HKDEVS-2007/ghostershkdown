@@ -21,12 +21,14 @@ const os = require('os');
 const axios = require('axios');
 const transfer = require('./transfer');
 const { openParts, outputArgs, cleanParts } = require('./download-parts');
+const { availableName, savedFile, folderMessage } = require('./download-target');
 const inspectHls = require('./hls-inspect');
-const inspectionKey = (bin, url, browser) => JSON.stringify([bin, url, browser ?? store.get('cookiesBrowser')]);
+const { identify, imageHelp } = require('../stream-source');
+const inspectionKey = (bin, url, browser, referrer) => JSON.stringify([bin, url, browser ?? store.get('cookiesBrowser'), referrer]);
 
 const store = new Store({
   defaults: {
-    downloadDir: path.join(os.homedir(), 'Downloads'),
+    downloadDir: app.getPath('downloads'),
     maxConcurrent: 3,
     fragments: 0,
     cookiesBrowser: 'none',
@@ -654,6 +656,8 @@ function syncResumeFile() {
       format: d.format,
       dlDir: d.dlDir,
       partsName: d.parts.name,
+      outputName: d.outputName,
+      cookiesBrowser: d.cookiesBrowser,
       platform: d.platform,
       duration: d.duration
     }));
@@ -679,10 +683,11 @@ function buildRuntimeArgs(binPath) {
 function buildCookieArgs(browserOverride) {
   const browser = browserOverride !== undefined ? browserOverride : store.get('cookiesBrowser');
   if (!browser || browser === 'none') return [];
+  if (!['firefox', 'chrome', 'edge', 'brave'].includes(browser)) throw new Error('Choose a supported browser for cookies.');
   return ['--cookies-from-browser', browser];
 }
 
-function buildFetchArgs(binPath, { generic = false, url = '', cookiesBrowser } = {}) {
+function buildFetchArgs(binPath, { generic = false, url = '', cookiesBrowser, referrer } = {}) {
   const args = [
     '--dump-single-json',
     '--no-playlist',
@@ -697,13 +702,14 @@ function buildFetchArgs(binPath, { generic = false, url = '', cookiesBrowser } =
 
   args.push(...buildRuntimeArgs(binPath));
   args.push(...buildCookieArgs(cookiesBrowser));
+  if (referrer) args.push('--referer', referrer);
 
   if (generic) {
     args.push('--force-generic-extractor');
     args.push('--user-agent', USER_AGENT_CHROME);
     try {
       const origin = new URL(url).origin;
-      if (origin) args.push('--add-header', `Referer:${origin}/`);
+      if (!referrer && origin) args.push('--add-header', `Referer:${origin}/`);
     } catch (_) {}
   }
 
@@ -713,7 +719,7 @@ function buildFetchArgs(binPath, { generic = false, url = '', cookiesBrowser } =
 function buildDownloadArgs(binPath, dl) {
   const ff = resolveFFmpeg();
   const caps = cachedCapabilities.bin === binPath ? cachedCapabilities : {};
-  const safeName = sanitizeFilename(dl.title);
+  const safeName = dl.outputName;
 
   const args = [
     '--newline',
@@ -743,6 +749,7 @@ function buildDownloadArgs(binPath, dl) {
   args.push(...buildCookieArgs(dl.cookiesBrowser));
 
   const fmt = dl.format || {};
+  if (fmt.referrer) args.push('--referer', fmt.referrer);
   if (fmt.type === 'audio') {
     const audioExt = fmt.ext === 'm4a' ? 'm4a' : 'mp3';
     if (audioExt === 'mp3' && ff.found) {
@@ -770,7 +777,7 @@ function buildDownloadArgs(binPath, dl) {
     args.push('--force-generic-extractor', '--user-agent', USER_AGENT_CHROME);
     try {
       const origin = new URL(dl.url).origin;
-      if (origin) args.push('--add-header', `Referer:${origin}/`);
+      if (!fmt.referrer && origin) args.push('--add-header', `Referer:${origin}/`);
     } catch (_) {}
   }
 
@@ -791,7 +798,14 @@ function parseYtDlpError(rawErr) {
   }
 
   if (lower.includes('could not copy') && lower.includes('cookie')) {
-    message = 'Browser cookie database is locked (close Chrome/Edge or switch to Firefox in Settings → Browser Cookies).';
+    needsCookies = true;
+    message = 'The browser cookie database is locked. Fully close the selected browser and retry, or choose another signed-in browser.';
+  } else if (/could not find.*cookie|failed to decrypt|dpapi|no such profile/i.test(err)) {
+    needsCookies = true;
+    message = 'The selected browser profile could not be read. Choose another browser where you can play this video.';
+  } else if (lower.includes('[vimeo]') && /logged.in|login|cookies/i.test(err)) {
+    needsCookies = true;
+    message = 'Vimeo requires a signed-in session. Sign in and verify this video plays in your browser, then retry with that browser’s cookies.';
   } else if (lower.includes('sign in to confirm') || lower.includes('not a bot') || lower.includes('login required') || lower.includes('cookies')) {
     needsCookies = true;
     message = 'This site requires authentication or anti-bot verification. Select a logged-in browser in Settings → Browser Cookies and retry.';
@@ -1044,41 +1058,52 @@ async function buildMediaResponse(info, originalUrl, useGeneric = false) {
 }
 
 ipcMain.handle('fetch-info', async (evt, url, opts = {}) => {
-  let cleanUrl = String(url || '').trim();
+  const cleanUrl = String(url || '').trim();
   if (!cleanUrl || !/^https?:\/\//i.test(cleanUrl)) {
     return { success: false, error: 'Please enter a valid http:// or https:// URL.' };
   }
 
+  if (identify(cleanUrl) === 'image') return { success: false, error: imageHelp };
   activeFetchCount++;
   try {
     if (opts.scan) {
-      cleanUrl = await require('./stream-picker')(mainWindow, cleanUrl);
-      if (!cleanUrl) return { success: false, error: 'Stream search closed without selecting a playlist.' };
-      opts.cookiesBrowser = 'none';
+      const result = await require('./stream-picker')(mainWindow, cleanUrl, (candidate, referrer, cookiesBrowser) =>
+        inspectSource(candidate, { ...opts, cookiesBrowser }, referrer), opts.cookiesBrowser ?? store.get('cookiesBrowser'));
+      return result || { success: false, error: 'Stream search closed. Try the video page, player link, or a direct media URL.' };
     }
+    return await inspectSource(cleanUrl, opts);
+  } catch (err) {
+    return { success: false, error: err.message || 'Unexpected error while fetching video.' };
+  } finally {
+    activeFetchCount = Math.max(0, activeFetchCount - 1);
+  }
+});
+
+async function inspectSource(cleanUrl, opts, referrer) {
+  try {
     const bin = await ensureYtDlp();
     const cookiesBrowser = opts.cookiesBrowser !== undefined ? opts.cookiesBrowser : store.get('cookiesBrowser');
-    const key = inspectionKey(bin, cleanUrl, cookiesBrowser);
+    const key = inspectionKey(bin, cleanUrl, cookiesBrowser, referrer);
     const recent = transfer.lookup(key, 15000);
     if (recent && !opts.scan) return recent.response;
     async function finishInspection(info, generic) {
+      if (opts.stream && (info.entries || ['jpg','jpeg','png','webp','avif'].includes(info.ext))) {
+        return { success: false, error: info.entries ? 'Choose a single video or embedded player.' : imageHelp };
+      }
       const response = await buildMediaResponse(info, cleanUrl, generic);
+      response.cookiesBrowser = cookiesBrowser;
+      if (referrer) for (const format of response.formats) format.referrer = referrer;
       transfer.remember(key, info, response);
       return response;
     }
 
-    if (cookiesBrowser === 'none') {
+    if (!referrer && cookiesBrowser === 'none') {
       const manifest = await inspectHls(cleanUrl);
       if (manifest) return await finishInspection(manifest, false);
     }
     // Attempt 1: Native extractor
     await prepareEngine(bin);
-    let res = await runFetchProcess(bin, cleanUrl, buildFetchArgs(bin, { url: cleanUrl, cookiesBrowser }), 45000);
-
-    // If Windows Chrome/Edge locked cookie DB, retry transparently without cookies
-    if (!res.ok && cookiesBrowser && cookiesBrowser !== 'none' && /could not copy.*cookie/i.test(res.stderr)) {
-      res = await runFetchProcess(bin, cleanUrl, buildFetchArgs(bin, { url: cleanUrl, cookiesBrowser: 'none' }), 45000);
-    }
+    let res = await runFetchProcess(bin, cleanUrl, buildFetchArgs(bin, { url: cleanUrl, cookiesBrowser, referrer }), 45000);
 
     if (res.ok && res.info) {
       return await finishInspection(res.info, false);
@@ -1089,12 +1114,13 @@ ipcMain.handle('fetch-info', async (evt, url, opts = {}) => {
       const genRes = await runFetchProcess(
         bin,
         cleanUrl,
-        buildFetchArgs(bin, { generic: true, url: cleanUrl, cookiesBrowser }),
+        buildFetchArgs(bin, { generic: true, url: cleanUrl, cookiesBrowser, referrer }),
         30000
       );
       if (genRes.ok && genRes.info) {
         return await finishInspection(genRes.info, true);
       }
+      if (genRes.stderr) res = genRes;
     }
 
     const parsed = parseYtDlpError(res.stderr);
@@ -1106,10 +1132,8 @@ ipcMain.handle('fetch-info', async (evt, url, opts = {}) => {
     };
   } catch (err) {
     return { success: false, error: err.message || 'Unexpected error while fetching video.' };
-  } finally {
-    activeFetchCount = Math.max(0, activeFetchCount - 1);
   }
-});
+}
 
 // ── Download Manager & Concurrency Queue ──────────────────────────────────────
 function getRunningCount() {
@@ -1129,7 +1153,7 @@ function processQueue() {
 
 function spawnDownloadProcess(dl) {
   const args = buildDownloadArgs(dl.bin, dl);
-  const key = inspectionKey(dl.bin, dl.url, dl.cookiesBrowser);
+  const key = inspectionKey(dl.bin, dl.url, dl.cookiesBrowser, dl.format?.referrer);
   let cached = !dl.triedMetadata && transfer.lookup(key);
   const usedCache = Boolean(cached);
   if (cached) {
@@ -1340,22 +1364,19 @@ function spawnDownloadProcess(dl) {
     delete activeDownloads[dl.id];
     syncResumeFile();
     // Keep failed transfers available to Retry, including their partial bytes.
-    if (code !== 0) interrupted.set(dl.id, { dlDir: dl.dlDir, partsName: dl.parts.name });
+    if (code !== 0) interrupted.set(dl.id, { dlDir: dl.dlDir, partsName: dl.parts.name, outputName: dl.outputName });
     else cleanParts(dl.parts, false).catch(() => {});
 
     if (code === 0) {
       const finalExt = dl.format && dl.format.type === 'audio' ? (dl.format.ext || 'mp3') : 'mp4';
-      if (!dl.filePath || !fs.existsSync(dl.filePath)) {
-        const guess = path.join(dl.dlDir, `${sanitizeFilename(dl.title)}.${finalExt}`);
-        if (fs.existsSync(guess)) dl.filePath = guess;
+      const output = savedFile(dl.dlDir, dl.filePath, dl.outputName, finalExt);
+      if (!output) {
+        sendToRenderer('dl-error', { id: dl.id, error: 'No finished file was found. Check the save folder and retry.', needsFolder:true });
+        processQueue();
+        return;
       }
-
-      let fileSize = null;
-      try {
-        if (dl.filePath && fs.existsSync(dl.filePath)) {
-          fileSize = formatBytes(fs.statSync(dl.filePath).size);
-        }
-      } catch (_) {}
+      dl.filePath = output.file;
+      const fileSize = formatBytes(output.size);
 
       sendToRenderer('dl-complete', {
         id: dl.id,
@@ -1382,9 +1403,11 @@ function spawnDownloadProcess(dl) {
       store.set('history', hist.slice(0, 300));
     } else {
       const parsed = parseYtDlpError(dl.stderrLines.join('\n'));
+      const folderError = folderMessage(parsed.rawError);
       sendToRenderer('dl-error', {
         id: dl.id,
-        error: parsed.message,
+        error: folderError || parsed.message,
+        needsFolder: Boolean(folderError),
         rawError: parsed.rawError,
         needsCookies: parsed.needsCookies
       });
@@ -1409,12 +1432,19 @@ ipcMain.handle('start-download', async (evt, opts) => {
   starting.set(opts.id, pending);
   try {
     const bin = await ensureYtDlp();
-    if (!transfer.lookup(inspectionKey(bin, opts.url, opts.cookiesBrowser))) await prepareEngine(bin);
+    if (!transfer.lookup(inspectionKey(bin, opts.url, opts.cookiesBrowser, opts.format?.referrer))) await prepareEngine(bin);
     if (pending.cancelled) return { success: true, cancelled: true };
     const previous = interrupted.get(opts.resumeId);
     const dlDir = previous?.dlDir || opts.outputDir || store.get('downloadDir');
-    fs.ensureDirSync(dlDir);
-    const parts = openParts(dlDir, previous?.partsName);
+    let parts, outputName;
+    try {
+      fs.ensureDirSync(dlDir);
+      const base = sanitizeFilename(previous?.outputName || opts.title || 'Download');
+      outputName = availableName(dlDir, base, Object.values(activeDownloads));
+      parts = openParts(dlDir, previous?.partsName);
+    } catch (err) {
+      return { success:false, needsFolder:true, error:folderMessage(err) || 'Could not prepare this folder. Choose another save location.' };
+    }
     interrupted.delete(opts.resumeId);
 
     const dl = {
@@ -1427,6 +1457,7 @@ ipcMain.handle('start-download', async (evt, opts) => {
       format: opts.format || { id: 'bestvideo+bestaudio/best', label: 'Best Quality', ext: 'mp4', type: 'video' },
       dlDir,
       parts,
+      outputName,
       useGeneric: Boolean(opts.useGeneric),
       cookiesBrowser: opts.cookiesBrowser,
       bin,

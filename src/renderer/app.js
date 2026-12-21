@@ -115,10 +115,13 @@
     $('about-title').textContent = 'HK Downloader ' + ver;
 
     $('set-dl-dir').textContent = cfg.downloadDir || '—';
-    $('ins-dir-label').textContent = cfg.downloadDir || '—';
+    displayFolder(cfg.downloadDir);
     $('set-max-concurrent').value = String(cfg.maxConcurrent || 3);
     $('set-fragments').value = String(cfg.fragments ?? 0);
     $('set-cookies-browser').value = cfg.cookiesBrowser || 'none';
+    const cookieSelect = $('stream-cookies');
+    const configured = Array.from(cookieSelect.options).find(o => o.value === (cfg.cookiesBrowser || 'none'));
+    cookieSelect.options[0].textContent = 'Settings (' + (configured?.textContent || 'Off') + ')';
     $('set-auto-paste').checked = Boolean(cfg.autoPaste);
 
     // yt-dlp status
@@ -236,6 +239,18 @@
     $('fetch-error-msg').textContent = res.error || 'Could not extract video metadata from this URL.';
     const actions = $('fetch-error-actions');
     actions.innerHTML = '';
+    const kind = streamSource.identify($(stream ? 'stream-url' : 'url-input').value.trim());
+    if (kind === 'image') {
+      box.classList.add('show');
+      return;
+    }
+    if (stream && streamSource.isPlayer(kind)) {
+      const browser = document.createElement('button');
+      browser.className = 'btn btn-secondary btn-sm';
+      browser.textContent = 'Open stream browser';
+      browser.addEventListener('click', () => doFetch({stream:true, scan:true}));
+      actions.appendChild(browser);
+    }
     const scan = document.createElement('button');
     scan.className = 'btn btn-primary btn-sm';
     scan.textContent = stream ? 'Try again' : 'Find stream in browser';
@@ -244,18 +259,24 @@
         $('stream-url').value = $('url-input').value;
         switchPage('streams');
       }
-      findStream();
+      if (!stream) {
+        updateStreamUI();
+        doFetch({stream:true, scan:true});
+      } else findStream();
     });
     actions.appendChild(scan);
 
     // 1-click Retry with Browser Cookies if site demands auth/bot check
-    if (!stream && res.needsCookies) {
+    if (res.needsCookies) {
       const browsers = ['firefox', 'chrome', 'edge', 'brave'];
       browsers.forEach((b) => {
         const btn = document.createElement('button');
         btn.className = 'btn btn-secondary btn-sm';
         btn.textContent = `Retry with ${b.charAt(0).toUpperCase() + b.slice(1)} Cookies`;
-        btn.addEventListener('click', () => doFetch({ cookiesBrowser: b }));
+        btn.addEventListener('click', () => {
+          if (stream) $('stream-cookies').value = b;
+          doFetch({ stream, scan: stream && !kind, cookiesBrowser: b });
+        });
         actions.appendChild(btn);
       });
     } else if (!stream) {
@@ -284,42 +305,95 @@
     box.classList.add('show');
   }
 
-  // ── Fetch & Media Inspector ───────────────────────────────────────────────
-  function directPlaylist() {
-    return /\.m3u8$/i.test($('stream-url').value.trim().split(/[?#]/)[0]);
+  function displayFolder(dir) {
+    const label = dir || 'Downloads';
+    $('ins-dir-label').textContent = label;
+    $('set-dl-dir').textContent = label;
+    $('save-label').textContent = label.split(/[\\/]/).filter(Boolean).pop() || label;
+    $('save-folder').title = 'Change download folder • ' + label;
   }
 
+  async function chooseFolder() {
+    try {
+      const dir = await window.hk.chooseDir();
+      if (!dir) return false;
+      state.cfg.downloadDir = dir;
+      displayFolder(dir);
+      toast('New downloads will save to ' + dir, 'ok');
+      return true;
+    } catch {
+      toast('Could not open the folder picker. Try again.', 'err');
+      return false;
+    }
+  }
+
+  function clearOldResult(input) {
+    if (!input.closest('.page').contains($('inspector'))) return;
+    hideFetchError();
+    $('inspector').classList.remove('show');
+    state.videoInfo = null;
+    state.selectedFormat = null;
+  }
+
+  async function pasteLink(input) {
+    let text;
+    try { text = (await window.hk.readClipboard() || '').trim(); }
+    catch { toast('Press Ctrl+V to paste the link.', 'warn'); return; }
+    if (!text) return toast('Copy a video link first, then click Paste.', 'warn');
+    input.value = streamSource.readLink(text).url || text;
+    input.dispatchEvent(new Event('input'));
+    input.focus();
+    if (state.cfg.autoPaste && !state.isFetching) {
+      if (input.id === 'stream-url') findStream();
+      else doFetch();
+    }
+  }
+
+  // ── Fetch & Media Inspector ───────────────────────────────────────────────
   function updateStreamUI() {
-    const direct = directPlaylist();
-    $('stream-find').textContent = direct ? 'Inspect playlist' : 'Find stream';
-    $('stream-help').textContent = direct
-      ? 'Inspect this playlist directly to choose a quality. Keep the full link, including any token.'
-      : 'Play the video in the browser window, then select Inspect stream to choose a quality.';
+    const raw = $('stream-url').value.trim();
+    const kind = streamSource.identify(streamSource.readLink(raw).url || raw);
+    const direct = kind && kind !== 'image';
+    $('stream-find').textContent = !direct ? 'Find stream' : streamSource.isPlayer(kind)
+      ? 'Inspect ' + kind : kind === 'Video' ? 'Inspect video' : 'Inspect playlist';
+    $('stream-help').textContent = kind === 'image' ? streamSource.imageHelp : direct
+      ? 'Check available formats directly. Keep the entire URL, including any query parameters.'
+      : 'Paste the page URL from the address bar. If the browser opens, play the video and select Inspect.';
+    return kind;
   }
 
   function findStream() {
-    updateStreamUI();
-    return doFetch({ stream: true, scan: !directPlaylist(), cookiesBrowser: 'none' });
+    const kind = updateStreamUI();
+    return doFetch({ stream: true, scan: !kind });
   }
 
   async function doFetch(opts = {}) {
+    if (opts.stream && opts.cookiesBrowser === undefined) {
+      opts.cookiesBrowser = $('stream-cookies').value || state.cfg.cookiesBrowser;
+    }
     const input = $(opts.stream ? 'stream-url' : 'url-input');
-    const url = input.value.trim();
-    if (!url) {
-      toast('Paste a video or audio URL first.', 'warn');
-      input.focus();
-      return;
-    }
-    if (!/^https?:\/\//i.test(url)) {
-      toast('URL must start with http:// or https://', 'err');
-      return;
-    }
     if (state.isFetching) return;
+    const { url, error } = streamSource.readLink(input.value);
+    if (error) {
+      clearOldResult(input);
+      input.closest('.capture-box').after($('fetch-error'));
+      $('fetch-error-msg').textContent = error;
+      $('fetch-error-actions').replaceChildren();
+      $('fetch-error-raw').textContent = '';
+      $('fetch-error').classList.add('show');
+      input.focus();
+      input.select();
+      return;
+    }
+    input.value = url;
+    if (!opts.stream) updateUrlInputUI();
 
     state.isFetching = true;
     const capture = input.closest('.capture-box');
     capture.after($('fetch-loading'), $('fetch-error'), $('inspector'));
     $('stream-find').disabled = true;
+    $('stream-elements').disabled = true;
+    $('stream-cookies').disabled = true;
     state.lastFetchUrl = url;
     hideFetchError();
     $('inspector').classList.remove('show');
@@ -333,18 +407,20 @@
       : 'Inspecting media streams...';
 
     try {
-      if (opts.scan) $('fetch-loading-text').textContent = 'Play the video in the new window to detect HLS streams. Close it to cancel.';
+      if (opts.scan) $('fetch-loading-text').textContent = 'Scanning Elements and network requests. Play the video and press Ctrl+Shift+E to rescan.';
       const res = await window.hk.fetchInfo(url, opts);
+      if (input.value.trim() !== url) return;
       if (!res || !res.success) {
         showFetchError(res || { error: 'Unknown fetch error.' }, opts.stream);
         return null;
       }
 
-      state.videoInfo = { ...res, cookiesBrowser: opts.cookiesBrowser };
+      state.videoInfo = { ...res, cookiesBrowser: res.cookiesBrowser ?? opts.cookiesBrowser };
       if (opts.quickGrab) {
-        const bestVid = (res.formats || []).find((f) => f.type === 'video') || res.formats[0];
+        const bestVid = res.formats?.find((f) => f.type === 'video') || res.formats?.[0];
         if (bestVid) {
-          enqueueDownload({
+          setFilter('all');
+          await enqueueDownload({
             url: res.url,
             title: res.title,
             thumbnail: res.thumbnail,
@@ -352,9 +428,9 @@
             duration: res.duration,
             format: bestVid,
             useGeneric: res.useGeneric,
-            cookiesBrowser: opts.cookiesBrowser
+            cookiesBrowser: state.videoInfo.cookiesBrowser
           });
-        }
+        } else showFetchError({error:'No downloadable formats were found. Try the original video page.'}, opts.stream);
         return res;
       }
 
@@ -369,6 +445,8 @@
       $('btn-fetch').disabled = false;
       $('btn-quick-dl').disabled = false;
       $('stream-find').disabled = false;
+      $('stream-elements').disabled = false;
+      $('stream-cookies').disabled = false;
     }
   }
 
@@ -465,6 +543,15 @@
 
   // ── Download Queue Operations ─────────────────────────────────────────────
   async function enqueueDownload(opts) {
+    const duplicate = [...state.downloads.values()].find(d => d.url === opts.url &&
+      d.format?.id === opts.format?.id && d.format?.ext === opts.format?.ext &&
+      d.format?.label === opts.format?.label && ['queued','downloading','merging','paused'].includes(d.status));
+    if (duplicate) {
+      setFilter('all');
+      document.querySelector(`[data-dl-id="${CSS.escape(duplicate.id)}"]`)?.scrollIntoView({block:'nearest'});
+      toast(duplicate.status === 'paused' ? 'This download is paused. Select Resume to continue.' : 'This download is already in your queue.', 'info');
+      return;
+    }
     const id = 'dl_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
     const dl = {
       id,
@@ -493,7 +580,9 @@
     renderQueue();
     updateSidebarCounts();
 
-    const res = await window.hk.startDownload({
+    let res;
+    try {
+      res = await window.hk.startDownload({
       resumeId: opts.id,
       id: dl.id,
       url: dl.url,
@@ -505,11 +594,14 @@
       useGeneric: dl.useGeneric,
       cookiesBrowser: dl.cookiesBrowser,
       outputDir: state.cfg.downloadDir
-    });
-
+      });
+    } catch {
+      res = {success:false, error:'Could not start the download. Retry when the download engine is ready.'};
+    }
     if (res?.cancelled) return;
     if (!res || !res.success) {
       dl.status = 'error';
+      dl.needsFolder = !!res?.needsFolder;
       dl.errMsg = (res && res.error) || 'Failed to start download.';
       renderQueue();
       updateSidebarCounts();
@@ -602,8 +694,11 @@
     }
     actions.push(`<button class="icon-btn danger" data-action="remove" data-id="${esc(dl.id)}" title="Remove from list">${ICONS.trash}</button>`);
 
-    const errHTML = s === 'error' && dl.errMsg
-      ? `<span>${esc(dl.errMsg)}</span>${dl.needsCookies ? `<button class="btn btn-secondary btn-sm" style="height:22px;padding:0 8px;font-size:10.5px" data-action="retry-cookies" data-id="${esc(dl.id)}">Retry with Firefox Cookies</button>` : ''}`
+    const errHTML = dl.needsFolder && s === 'error'
+      ? `<span>${esc(dl.errMsg)}</span> <button class="btn btn-secondary btn-sm" data-action="choose-folder" data-id="${esc(dl.id)}">Change folder &amp; retry</button>`
+      : s === 'error' && dl.errMsg
+      ? `<span>${esc(dl.errMsg)}</span>${dl.needsCookies ? `<div class="cookie-retries">${['Chrome','Firefox','Edge','Brave'].map(name =>
+        `<button class="btn btn-secondary btn-sm" data-action="retry-cookies" data-browser="${name.toLowerCase()}" data-id="${esc(dl.id)}">Retry with ${name} Cookies</button>`).join('')}</div>` : ''}`
       : '';
 
     return {
@@ -658,7 +753,7 @@
         <div class="empty-state">
           <div class="empty-icon">${ICONS.inbox}</div>
           <div class="empty-title">${state.downloads.size === 0 ? 'No transfers yet' : 'No transfers in this filter'}</div>
-          <div class="empty-sub">${state.downloads.size === 0 ? 'Paste any YouTube, TikTok, Instagram, or media link above and press Inspect or Quick Grab.' : 'Switch back to All Transfers to view your other items.'}</div>
+          <div class="empty-sub">${state.downloads.size === 0 ? 'Your progress will appear here. For an embedded video, open Stream Downloads and paste the page link.' : 'Switch back to All Transfers to view your other items.'}</div>
         </div>
       `;
       return;
@@ -911,35 +1006,19 @@
     // URL capture bar
     const urlInput = $('url-input');
     const streamInput = $('stream-url');
-    streamInput.addEventListener('input', updateStreamUI);
+    streamInput.addEventListener('input', () => { clearOldResult(streamInput); updateStreamUI(); });
     streamInput.addEventListener('keydown', e => {
       if (e.key === 'Enter') findStream();
     });
     $('stream-find').addEventListener('click', findStream);
-    $('stream-paste').addEventListener('click', async () => {
-      const text = (await window.hk.readClipboard() || '').trim();
-      if (!text) return toast('Clipboard is empty.', 'warn');
-      streamInput.value = text;
-      updateStreamUI();
-      streamInput.focus();
-    });
-    urlInput.addEventListener('input', updateUrlInputUI);
+    $('stream-elements').addEventListener('click', () => doFetch({stream:true,scan:true}));
+    $('stream-paste').addEventListener('click', () => pasteLink(streamInput));
+    urlInput.addEventListener('input', () => { clearOldResult(urlInput); updateUrlInputUI(); });
     urlInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') doFetch();
     });
 
-    $('btn-paste').addEventListener('click', async () => {
-      const text = (await window.hk.readClipboard() || '').trim();
-      if (!text) {
-        toast('Clipboard is empty.', 'warn');
-        return;
-      }
-      urlInput.value = text;
-      updateUrlInputUI();
-      if (state.cfg.autoPaste && /^https?:\/\//i.test(text)) {
-        doFetch();
-      }
-    });
+    $('btn-paste').addEventListener('click', () => pasteLink(urlInput));
 
     $('btn-clear-url').addEventListener('click', () => {
       urlInput.value = '';
@@ -968,15 +1047,8 @@
       });
     });
 
-    $('btn-ins-dir').addEventListener('click', async () => {
-      const dir = await window.hk.chooseDir();
-      if (dir) {
-        state.cfg.downloadDir = dir;
-        $('ins-dir-label').textContent = dir;
-        $('set-dl-dir').textContent = dir;
-        toast('Download folder updated.', 'ok');
-      }
-    });
+    $('btn-ins-dir').addEventListener('click', chooseFolder);
+    $('save-folder').addEventListener('click', chooseFolder);
 
     $('btn-start-dl').addEventListener('click', () => {
       if (!state.videoInfo || !state.selectedFormat) return;
@@ -990,7 +1062,7 @@
         useGeneric: state.videoInfo.useGeneric,
         cookiesBrowser: state.videoInfo.cookiesBrowser
       });
-      if (state.page === 'streams') setFilter('all');
+      setFilter('all');
     });
 
     // Queue toolbar actions
@@ -1024,7 +1096,11 @@
       else if (action === 'cancel') window.hk.cancelDl(id);
       else if (action === 'open' && dl.filePath) window.hk.openFile(dl.filePath);
       else if (action === 'folder' && dl.filePath) window.hk.showInFolder(dl.filePath);
-      else if (action === 'retry') {
+      else if (action === 'choose-folder') {
+        chooseFolder().then(changed => {
+          if (changed) enqueueDownload({ ...dl, id: undefined });
+        });
+      } else if (action === 'retry') {
         enqueueDownload({
           id: dl.id,
           url: dl.url,
@@ -1046,7 +1122,7 @@
           duration: dl.duration,
           format: dl.format,
           useGeneric: dl.useGeneric,
-          cookiesBrowser: 'firefox'
+          cookiesBrowser: btn.dataset.browser
         });
       } else if (action === 'remove') {
         if (['downloading', 'merging', 'queued', 'paused'].includes(dl.status)) {
@@ -1273,6 +1349,7 @@
       dl.status = 'error';
       dl.errMsg = d.error || 'Download failed.';
       dl.needsCookies = Boolean(d.needsCookies);
+      dl.needsFolder = Boolean(d.needsFolder);
       dl.speed = null;
       dl.speedBytes = 0;
       dl.eta = null;

@@ -617,6 +617,13 @@ input::selection {
   gap: 12px;
 }
 
+.download-guide { font-size: 12px; color: #aab6cb; line-height: 1.6; }
+.download-guide b { color: #d5deeb; }
+.capture-top .save-folder {
+  border: 0; background: transparent; color: #94bfff; cursor: pointer;
+  max-width: 64%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.capture-top .save-folder:hover { text-decoration: underline; }
 .capture-top {
   display: flex;
   align-items: center;
@@ -1608,6 +1615,16 @@ input::selection {
   user-select: text;
 }
 
+.stream-access, .cookie-retries {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.stream-access { color: #a8b2c4; font-size: 12px; }
+.stream-access label { color: #e3e8f4; font-weight: 600; }
+.stream-access .select-input { width: auto; }
+.cookie-retries { margin-top: 6px; }
 .select-input {
   height: 32px;
   padding: 0 10px;
